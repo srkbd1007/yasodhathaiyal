@@ -18,6 +18,7 @@ import CustomerPortal from '@/pages/CustomerPortal';
 import Expenses from '@/pages/Expenses';
 import Gallery from '@/pages/Gallery';
 import LoginPage from '@/pages/LoginPage';
+import CustomerRequests from '@/pages/CustomerRequests';
 
 const AuthenticatedApp = () => {
   const { isLoadingAuth, isAuthenticated, authError, isTailor } = useAuth();
@@ -37,6 +38,7 @@ const AuthenticatedApp = () => {
   return (
     <Routes>
       <Route path="/portal" element={<CustomerPortal />} />
+      <Route path="/customer-requests" element={<CustomerRequests />} />
       <Route element={<Layout />}>
         <Route path="/" element={<Dashboard />} />
         <Route path="/customers" element={<Customers />} />
@@ -48,6 +50,7 @@ const AuthenticatedApp = () => {
         <Route path="/settings" element={<Settings />} />
         <Route path="/expenses" element={<Expenses />} />
         <Route path="/gallery" element={<Gallery />} />
+        
       </Route>
       <Route path="*" element={<PageNotFound />} />
     </Routes>

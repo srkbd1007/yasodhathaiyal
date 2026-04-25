@@ -8,7 +8,8 @@ import { Badge } from '@/components/ui/badge';
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from '@/components/ui/dialog';
 import { Label } from '@/components/ui/label';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
-import { Scissors, Phone, Search, ShoppingBag, MessageCircle, Truck, MapPin, Images, Upload, Plus } from 'lucide-react';
+import { Textarea } from '@/components/ui/textarea';
+import { Scissors, Phone, Search, ShoppingBag, MessageCircle, Truck, MapPin, Images, Upload, Plus, Send } from 'lucide-react';
 import { format } from 'date-fns';
 
 const statusColors = {
@@ -32,6 +33,14 @@ const statusSteps = [
 
 const GARMENT_TYPES = ["Blouse","Salwar Kameez","Churidar","Lehenga","Saree Blouse","Anarkali","Kurti","Pavadai Davani","Pattu Pavadai","Skirt","Pant","Other"];
 
+// Request Types
+const REQUEST_TYPES = [
+  { value: 'comment', label: 'General Comment' },
+  { value: 'inquiry', label: 'Inquiry / Question' },
+  { value: 'feedback', label: 'Feedback' },
+  { value: 'image', label: 'Design Reference Image' }
+];
+
 export default function CustomerPortal() {
   const [phone, setPhone] = useState('');
   const [searchPhone, setSearchPhone] = useState('');
@@ -41,6 +50,16 @@ export default function CustomerPortal() {
   const [uploadForm, setUploadForm] = useState({ title: '', garment_type: 'Blouse', description: '', image_url: '' });
   const [uploading, setUploading] = useState(false);
   const [selectedGalleryItem, setSelectedGalleryItem] = useState(null);
+  
+  // New state for customer requests
+  const [showRequestForm, setShowRequestForm] = useState(false);
+  const [requestComment, setRequestComment] = useState('');
+  const [requestImage, setRequestImage] = useState('');
+  const [requestType, setRequestType] = useState('comment');
+  const [uploadingRequestImage, setUploadingRequestImage] = useState(false);
+  const [customerRequests, setCustomerRequests] = useState([]);
+  const [submittingRequest, setSubmittingRequest] = useState(false);
+  
   const queryClient = useQueryClient();
 
   // Get orders for customer
@@ -85,6 +104,20 @@ export default function CustomerPortal() {
     },
   });
 
+  // Get customer's own requests
+  const loadCustomerRequests = async () => {
+    if (customer) {
+      const { data, error } = await supabase
+        .from('customer_requests')
+        .select('*')
+        .eq('customer_id', customer.id)
+        .order('created_at', { ascending: false });
+      if (!error && data) {
+        setCustomerRequests(data);
+      }
+    }
+  };
+
   // Upload to gallery
   const uploadMutation = useMutation({
     mutationFn: async (data) => {
@@ -103,12 +136,62 @@ export default function CustomerPortal() {
     }
   });
 
+  // Submit customer request
+  const submitCustomerRequest = async () => {
+    if (!requestComment && !requestImage) {
+      alert('Please add a message or image');
+      return;
+    }
+    
+    setSubmittingRequest(true);
+    
+    const requestData = {
+      customer_id: customer.id,
+      customer_name: customer.name,
+      customer_phone: customer.phone,
+      request_type: requestType,
+      comment: requestComment,
+      image_url: requestImage || null,
+      status: 'pending'
+    };
+    
+    const { data, error } = await supabase
+      .from('customer_requests')
+      .insert([requestData])
+      .select()
+      .single();
+    
+    setSubmittingRequest(false);
+    
+    if (error) {
+      console.error('Error submitting request:', error);
+      alert('Failed to send request. Please try again.');
+    } else {
+      alert('Your request has been sent to the tailor!');
+      setShowRequestForm(false);
+      setRequestComment('');
+      setRequestImage('');
+      setRequestType('comment');
+      loadCustomerRequests();
+    }
+  };
+
+  const handleRequestImageUpload = async (e) => {
+    const file = e.target.files[0];
+    if (!file) return;
+    setUploadingRequestImage(true);
+    const reader = new FileReader();
+    reader.onloadend = () => {
+      setRequestImage(reader.result);
+      setUploadingRequestImage(false);
+    };
+    reader.readAsDataURL(file);
+  };
+
   const handleImageUpload = async (e) => {
     const file = e.target.files[0];
     if (!file) return;
     setUploading(true);
-    
-    // Convert image to base64 for storage (or you can use Supabase Storage)
     const reader = new FileReader();
     reader.onloadend = () => {
       setUploadForm(f => ({ ...f, image_url: reader.result }));
@@ -145,6 +228,8 @@ export default function CustomerPortal() {
     } else if (data) {
       setCustomer(data);
       setSearchPhone(phone.trim());
+      // Load customer's requests after login
+      setTimeout(() => loadCustomerRequests(), 500);
     } else {
       setNotFound(true);
     }
@@ -217,24 +302,86 @@ export default function CustomerPortal() {
         {customer && (
           <>
             <Card className="bg-primary/5 border-primary/20">
-              <CardContent className="p-4 flex items-center justify-between">
-                <div>
-                  <p className="font-semibold text-lg">{customer.name}</p>
-                  <p className="text-sm text-muted-foreground flex items-center gap-1">
-                    <Phone className="w-3 h-3" /> {customer.phone}
-                  </p>
+              <CardContent className="p-4">
+                <div className="flex items-center justify-between flex-wrap gap-3">
+                  <div>
+                    <p className="font-semibold text-lg">{customer.name}</p>
+                    <p className="text-sm text-muted-foreground flex items-center gap-1">
+                      <Phone className="w-3 h-3" /> {customer.phone}
+                    </p>
+                  </div>
+                  <div className="flex gap-2">
+                    <a
+                      href={`https://wa.me/91${customer.phone}`}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="flex items-center gap-2 bg-green-500 hover:bg-green-600 text-white text-sm px-3 py-2 rounded-lg transition-colors"
+                    >
+                      <MessageCircle className="w-4 h-4" />
+                      WhatsApp
+                    </a>
+                    {/* Send Request Button */}
+                    <Button 
+                      variant="outline" 
+                      className="gap-2"
+                      onClick={() => setShowRequestForm(true)}
+                    >
+                      <Send className="w-4 h-4" />
+                      Send Request
+                    </Button>
+                  </div>
                 </div>
-                <a
-                  href={`https://wa.me/91${customer.phone}`}
-                  target="_blank"
-                  rel="noopener noreferrer"
-                  className="flex items-center gap-2 bg-green-500 hover:bg-green-600 text-white text-sm px-3 py-2 rounded-lg transition-colors"
-                >
-                  <MessageCircle className="w-4 h-4" />
-                  WhatsApp
-                </a>
               </CardContent>
             </Card>
+
+            {/* Customer Requests History */}
+            {customerRequests.length > 0 && (
+              <Card>
+                <CardHeader>
+                  <CardTitle className="text-base flex items-center gap-2">
+                    <MessageCircle className="w-4 h-4" />
+                    Your Requests & Responses
+                  </CardTitle>
+                </CardHeader>
+                <CardContent>
+                  <div className="space-y-3 max-h-64 overflow-y-auto">
+                    {customerRequests.map(req => (
+                      <div key={req.id} className="border-b pb-3 last:border-0">
+                        <div className="flex justify-between items-center mb-1">
+                          <Badge variant="outline" className="text-xs">
+                            {REQUEST_TYPES.find(t => t.value === req.request_type)?.label || req.request_type}
+                          </Badge>
+                          <span className="text-xs text-muted-foreground">
+                            {new Date(req.created_at).toLocaleDateString()}
+                          </span>
+                        </div>
+                        <p className="text-sm mt-1">{req.comment}</p>
+                        {req.image_url && (
+                          <img 
+                            src={req.image_url} 
+                            alt="request" 
+                            className="w-16 h-16 object-cover rounded-md mt-1 cursor-pointer"
+                            onClick={() => window.open(req.image_url, '_blank')}
+                          />
+                        )}
+                        {req.admin_response && (
+                          <div className="mt-2 p-2 bg-primary/10 rounded-md">
+                            <p className="text-xs font-semibold text-primary">Tailor's Response:</p>
+                            <p className="text-sm">{req.admin_response}</p>
+                          </div>
+                        )}
+                        <Badge className="mt-1 text-xs">
+                          {req.status === 'pending' && 'Pending'}
+                          {req.status === 'seen' && 'Seen by Tailor'}
+                          {req.status === 'replied' && 'Replied'}
+                          {req.status === 'resolved' && 'Resolved'}
+                        </Badge>
+                      </div>
+                    ))}
+                  </div>
+                </CardContent>
+              </Card>
+            )}
 
             <div>
               <h2 className="text-lg font-semibold mb-3 flex items-center gap-2">
@@ -348,6 +495,60 @@ export default function CustomerPortal() {
             </div>
           </>
         )}
+
+        {/* Request Form Dialog */}
+        <Dialog open={showRequestForm} onOpenChange={setShowRequestForm}>
+          <DialogContent className="max-w-md">
+            <DialogHeader>
+              <DialogTitle>Send Message to Tailor</DialogTitle>
+            </DialogHeader>
+            <div className="space-y-4">
+              <div>
+                <Label>Request Type</Label>
+                <Select value={requestType} onValueChange={setRequestType}>
+                  <SelectTrigger>
+                    <SelectValue />
+                  </SelectTrigger>
+                  <SelectContent>
+                    {REQUEST_TYPES.map(type => (
+                      <SelectItem key={type.value} value={type.value}>{type.label}</SelectItem>
+                    ))}
+                  </SelectContent>
+                </Select>
+              </div>
+              
+              <div>
+                <Label>Your Message</Label>
+                <Textarea 
+                  value={requestComment}
+                  onChange={(e) => setRequestComment(e.target.value)}
+                  placeholder="Write your message here..."
+                  rows={4}
+                />
+              </div>
+              
+              <div>
+                <Label>Upload Image (optional)</Label>
+                {requestImage && (
+                  <div className="mb-2">
+                    <img src={requestImage} alt="preview" className="w-24 h-24 object-cover rounded-md" />
+                  </div>
+                )}
+                <label className="flex items-center gap-2 cursor-pointer border border-dashed rounded-md p-2 hover:bg-muted/50">
+                  {uploadingRequestImage ? 'Uploading...' : requestImage ? 'Change Image' : '📷 Upload Image'}
+                  <input type="file" accept="image/*" className="hidden" onChange={handleRequestImageUpload} />
+                </label>
+              </div>
+              
+              <div className="flex gap-2 pt-2">
+                <Button onClick={submitCustomerRequest} disabled={submittingRequest}>
+                  {submittingRequest ? 'Sending...' : 'Send Request'}
+                </Button>
+                <Button variant="outline" onClick={() => setShowRequestForm(false)}>Cancel</Button>
+              </div>
+            </div>
+          </DialogContent>
+        </Dialog>
 
         {/* Design Gallery */}
         <div>

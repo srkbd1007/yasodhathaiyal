@@ -233,6 +233,64 @@ export const updateSettings = async (settingsData) => {
   return data
 }
 
+// ============================================
+// NEW: Customer Requests Functions
+// ============================================
+
+// Create a new customer request (image/comment/feedback/inquiry)
+export const createCustomerRequest = async (requestData) => {
+  const { data, error } = await supabase
+    .from('customer_requests')
+    .insert([{ 
+      ...requestData, 
+      created_at: new Date().toISOString(),
+      status: 'pending'
+    }])
+    .select()
+    .single()
+  if (error) throw error
+  return data
+}
+
+// Get all requests for a specific customer (for customer portal)
+export const getCustomerRequests = async (customerId) => {
+  const { data, error } = await supabase
+    .from('customer_requests')
+    .select('*')
+    .eq('customer_id', customerId)
+    .order('created_at', { ascending: false })
+  if (error) throw error
+  return data
+}
+
+// Get all requests (for tailor/admin view)
+export const getAllRequests = async () => {
+  const { data, error } = await supabase
+    .from('customer_requests')
+    .select('*, customers(name, phone)')
+    .order('created_at', { ascending: false })
+  if (error) throw error
+  return data
+}
+
+// Update request status and add admin response
+export const updateRequestStatus = async (id, status, adminResponse = null) => {
+  const updateData = { 
+    status, 
+    updated_at: new Date().toISOString() 
+  }
+  if (adminResponse) updateData.admin_response = adminResponse
+  
+  const { data, error } = await supabase
+    .from('customer_requests')
+    .update(updateData)
+    .eq('id', id)
+    .select()
+    .single()
+  if (error) throw error
+  return data
+}
+
 export default {
   supabase,
   getCustomers, getCustomerById, createCustomer, updateCustomer, deleteCustomer,
@@ -242,4 +300,9 @@ export default {
   getExpenses, createExpense,
   getGallery, addToGallery,
   getSettings, updateSettings,
+  // New exports
+  createCustomerRequest,
+  getCustomerRequests,
+  getAllRequests,
+  updateRequestStatus,
 }
