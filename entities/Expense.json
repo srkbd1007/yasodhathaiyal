@@ -1,0 +1,71 @@
+{
+  "name": "Expense",
+  "type": "object",
+  "properties": {
+    "type": {
+      "type": "string",
+      "enum": [
+        "Shop Expense",
+        "Order Expense"
+      ],
+      "description": "Whether this is a general shop expense or tied to an order"
+    },
+    "category": {
+      "type": "string",
+      "enum": [
+        "Rent",
+        "Electricity",
+        "Materials",
+        "Accessories",
+        "Salary",
+        "Equipment",
+        "Transport",
+        "Fabric",
+        "Thread",
+        "Other"
+      ],
+      "description": "Expense category"
+    },
+    "description": {
+      "type": "string",
+      "description": "Expense description"
+    },
+    "amount": {
+      "type": "number",
+      "description": "Amount in INR"
+    },
+    "expense_date": {
+      "type": "string",
+      "format": "date",
+      "description": "Date of expense"
+    },
+    "order_id": {
+      "type": "string",
+      "description": "Reference to Order (if order expense)"
+    },
+    "order_customer_name": {
+      "type": "string",
+      "description": "Customer name for quick display"
+    },
+    "paid_by": {
+      "type": "string",
+      "enum": [
+        "Cash",
+        "UPI",
+        "Card",
+        "Bank Transfer",
+        "Other"
+      ],
+      "default": "Cash"
+    },
+    "notes": {
+      "type": "string"
+    }
+  },
+  "required": [
+    "type",
+    "category",
+    "amount",
+    "expense_date"
+  ]
+}

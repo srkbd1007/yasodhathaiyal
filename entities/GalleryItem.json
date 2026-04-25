@@ -1,0 +1,62 @@
+{
+  "name": "GalleryItem",
+  "type": "object",
+  "properties": {
+    "title": {
+      "type": "string",
+      "description": "Title or label for the design"
+    },
+    "image_url": {
+      "type": "string",
+      "description": "Uploaded image URL"
+    },
+    "garment_type": {
+      "type": "string",
+      "enum": [
+        "Blouse",
+        "Salwar Kameez",
+        "Churidar",
+        "Lehenga",
+        "Saree Blouse",
+        "Anarkali",
+        "Kurti",
+        "Pavadai Davani",
+        "Pattu Pavadai",
+        "Skirt",
+        "Pant",
+        "Other"
+      ],
+      "description": "Type of garment"
+    },
+    "uploaded_by": {
+      "type": "string",
+      "enum": [
+        "Owner",
+        "Customer"
+      ],
+      "description": "Who uploaded this"
+    },
+    "customer_name": {
+      "type": "string",
+      "description": "Customer name if uploaded by customer"
+    },
+    "customer_phone": {
+      "type": "string",
+      "description": "Customer phone for reference"
+    },
+    "description": {
+      "type": "string",
+      "description": "Additional notes or description"
+    },
+    "is_public": {
+      "type": "boolean",
+      "default": true,
+      "description": "Whether visible to all customers in portal"
+    }
+  },
+  "required": [
+    "image_url",
+    "garment_type",
+    "uploaded_by"
+  ]
+}

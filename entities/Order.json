@@ -1,0 +1,144 @@
+{
+  "name": "Order",
+  "type": "object",
+  "properties": {
+    "customer_id": {
+      "type": "string",
+      "description": "Reference to Customer"
+    },
+    "customer_name": {
+      "type": "string",
+      "description": "Customer name for quick display"
+    },
+    "garment_type": {
+      "type": "string",
+      "enum": [
+        "Blouse",
+        "Salwar Kameez",
+        "Churidar",
+        "Lehenga",
+        "Saree Blouse",
+        "Anarkali",
+        "Kurti",
+        "Pavadai Davani",
+        "Pattu Pavadai",
+        "Skirt",
+        "Pant",
+        "Other"
+      ],
+      "description": "Type of garment"
+    },
+    "description": {
+      "type": "string",
+      "description": "Order description and special instructions"
+    },
+    "design_image_url": {
+      "type": "string",
+      "description": "Reference design image URL"
+    },
+    "fabric_details": {
+      "type": "string",
+      "description": "Fabric type and details"
+    },
+    "total_amount": {
+      "type": "number",
+      "description": "Total order amount in INR"
+    },
+    "paid_amount": {
+      "type": "number",
+      "description": "Amount paid so far in INR",
+      "default": 0
+    },
+    "status": {
+      "type": "string",
+      "enum": [
+        "Pending",
+        "Cutting",
+        "Stitching",
+        "Finishing",
+        "Ready",
+        "Delivered",
+        "Cancelled"
+      ],
+      "default": "Pending",
+      "description": "Current stitching status"
+    },
+    "order_date": {
+      "type": "string",
+      "format": "date",
+      "description": "Order placed date"
+    },
+    "due_date": {
+      "type": "string",
+      "format": "date",
+      "description": "Expected delivery date"
+    },
+    "delivery_date": {
+      "type": "string",
+      "format": "date",
+      "description": "Actual delivery date"
+    },
+    "priority": {
+      "type": "string",
+      "enum": [
+        "Normal",
+        "Urgent",
+        "Express"
+      ],
+      "default": "Normal"
+    },
+    "notes": {
+      "type": "string"
+    },
+    "courier_company": {
+      "type": "string",
+      "description": "Courier / delivery company name"
+    },
+    "courier_tracking_number": {
+      "type": "string",
+      "description": "Parcel tracking number"
+    },
+    "courier_dispatch_date": {
+      "type": "string",
+      "format": "date",
+      "description": "Date parcel was dispatched"
+    },
+    "courier_expected_date": {
+      "type": "string",
+      "format": "date",
+      "description": "Expected delivery date for courier"
+    },
+    "courier_status": {
+      "type": "string",
+      "enum": [
+        "Not Shipped",
+        "Dispatched",
+        "In Transit",
+        "Out for Delivery",
+        "Delivered",
+        "Returned"
+      ],
+      "default": "Not Shipped",
+      "description": "Courier delivery status"
+    },
+    "courier_weight_kg": {
+      "type": "number",
+      "description": "Parcel weight in kg"
+    },
+    "courier_charge": {
+      "type": "number",
+      "description": "Shipping / courier charge in INR"
+    },
+    "customer_address": {
+      "type": "string",
+      "description": "Delivery address for courier"
+    }
+  },
+  "required": [
+    "customer_id",
+    "customer_name",
+    "garment_type",
+    "total_amount",
+    "order_date"
+  ]
+}

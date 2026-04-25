@@ -1,0 +1,72 @@
+{
+  "name": "ShopSettings",
+  "type": "object",
+  "properties": {
+    "shop_name": {
+      "type": "string",
+      "default": "Yasodha Ladies Tailoring"
+    },
+    "owner_name": {
+      "type": "string"
+    },
+    "phone": {
+      "type": "string"
+    },
+    "address": {
+      "type": "string"
+    },
+    "logo_url": {
+      "type": "string"
+    },
+    "default_prices": {
+      "type": "object",
+      "description": "Default pricing for garment types",
+      "properties": {
+        "Blouse": {
+          "type": "number"
+        },
+        "Salwar Kameez": {
+          "type": "number"
+        },
+        "Churidar": {
+          "type": "number"
+        },
+        "Lehenga": {
+          "type": "number"
+        },
+        "Saree Blouse": {
+          "type": "number"
+        },
+        "Anarkali": {
+          "type": "number"
+        },
+        "Kurti": {
+          "type": "number"
+        },
+        "Pavadai Davani": {
+          "type": "number"
+        },
+        "Pattu Pavadai": {
+          "type": "number"
+        },
+        "Skirt": {
+          "type": "number"
+        },
+        "Pant": {
+          "type": "number"
+        }
+      }
+    },
+    "urgent_surcharge_percent": {
+      "type": "number",
+      "default": 25
+    },
+    "express_surcharge_percent": {
+      "type": "number",
+      "default": 50
+    }
+  },
+  "required": [
+    "shop_name"
+  ]
+}

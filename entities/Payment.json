@@ -1,0 +1,45 @@
+{
+  "name": "Payment",
+  "type": "object",
+  "properties": {
+    "order_id": {
+      "type": "string",
+      "description": "Reference to Order"
+    },
+    "customer_id": {
+      "type": "string",
+      "description": "Reference to Customer"
+    },
+    "customer_name": {
+      "type": "string"
+    },
+    "amount": {
+      "type": "number",
+      "description": "Payment amount in INR"
+    },
+    "payment_method": {
+      "type": "string",
+      "enum": [
+        "Cash",
+        "UPI",
+        "Card",
+        "Bank Transfer",
+        "Other"
+      ],
+      "default": "Cash"
+    },
+    "payment_date": {
+      "type": "string",
+      "format": "date"
+    },
+    "notes": {
+      "type": "string"
+    }
+  },
+  "required": [
+    "order_id",
+    "customer_id",
+    "amount",
+    "payment_date"
+  ]
+}

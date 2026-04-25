@@ -1,0 +1,48 @@
+{
+  "name": "Tutorial",
+  "type": "object",
+  "properties": {
+    "title": {
+      "type": "string"
+    },
+    "category": {
+      "type": "string",
+      "enum": [
+        "Blouse Stitching",
+        "Salwar Stitching",
+        "Embroidery",
+        "Pattern Making",
+        "Cutting",
+        "Finishing",
+        "Design Tips",
+        "Other"
+      ]
+    },
+    "description": {
+      "type": "string"
+    },
+    "video_url": {
+      "type": "string",
+      "description": "YouTube or video URL"
+    },
+    "image_url": {
+      "type": "string"
+    },
+    "content": {
+      "type": "string",
+      "description": "Tutorial content in markdown"
+    },
+    "difficulty": {
+      "type": "string",
+      "enum": [
+        "Beginner",
+        "Intermediate",
+        "Advanced"
+      ]
+    }
+  },
+  "required": [
+    "title",
+    "category"
+  ]
+}

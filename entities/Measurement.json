@@ -1,0 +1,99 @@
+{
+  "name": "Measurement",
+  "type": "object",
+  "properties": {
+    "customer_id": {
+      "type": "string",
+      "description": "Reference to Customer"
+    },
+    "garment_type": {
+      "type": "string",
+      "enum": [
+        "Blouse",
+        "Salwar Kameez",
+        "Churidar",
+        "Lehenga",
+        "Saree Blouse",
+        "Anarkali",
+        "Kurti",
+        "Pavadai Davani",
+        "Pattu Pavadai",
+        "Skirt",
+        "Pant",
+        "Other"
+      ],
+      "description": "Type of garment"
+    },
+    "bust": {
+      "type": "number",
+      "description": "Bust in inches"
+    },
+    "waist": {
+      "type": "number",
+      "description": "Waist in inches"
+    },
+    "hip": {
+      "type": "number",
+      "description": "Hip in inches"
+    },
+    "shoulder": {
+      "type": "number",
+      "description": "Shoulder width in inches"
+    },
+    "arm_length": {
+      "type": "number",
+      "description": "Arm length in inches"
+    },
+    "arm_hole": {
+      "type": "number",
+      "description": "Arm hole in inches"
+    },
+    "neck_round": {
+      "type": "number",
+      "description": "Neck round in inches"
+    },
+    "front_neck_depth": {
+      "type": "number",
+      "description": "Front neck depth in inches"
+    },
+    "back_neck_depth": {
+      "type": "number",
+      "description": "Back neck depth in inches"
+    },
+    "blouse_length": {
+      "type": "number",
+      "description": "Blouse/top length in inches"
+    },
+    "skirt_length": {
+      "type": "number",
+      "description": "Skirt/bottom length in inches"
+    },
+    "inseam": {
+      "type": "number",
+      "description": "Inseam in inches"
+    },
+    "custom_points": {
+      "type": "array",
+      "description": "Custom special measurement points",
+      "items": {
+        "type": "object",
+        "properties": {
+          "label": {
+            "type": "string"
+          },
+          "value": {
+            "type": "number"
+          }
+        }
+      }
+    },
+    "notes": {
+      "type": "string",
+      "description": "Special notes"
+    }
+  },
+  "required": [
+    "customer_id",
+    "garment_type"
+  ]
+}
