@@ -8,6 +8,7 @@ import { Button } from '@/components/ui/button';
 import { cn } from '@/lib/utils';
 import { MessageCircle } from 'lucide-react';
 
+
 const navItems = [
   { path: '/customer-requests', label: 'Customer Requests', icon: MessageCircle },
   { path: '/', label: 'Dashboard', icon: LayoutDashboard },
@@ -20,6 +21,7 @@ const navItems = [
   { path: '/tutorials', label: 'Tutorials', icon: BookOpen },
   { path: '/settings', label: 'Settings', icon: Settings },
   { path: '/portal', label: 'Customer Portal', icon: Smartphone },
+  { path: '/customer-requests', label: 'Customer Inbox', icon: MessageCircle },
 ];
 
 export default function Layout() {

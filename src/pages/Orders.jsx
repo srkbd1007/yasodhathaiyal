@@ -184,30 +184,55 @@ export default function Orders() {
               <Card key={order.id} className="hover:shadow-md transition-shadow">
                 <CardContent className="p-4 md:p-5">
                   <div className="flex flex-col md:flex-row md:items-center justify-between gap-3">
-                    <div className="flex items-center gap-3">
-                      <div className="w-10 h-10 rounded-full bg-primary/10 flex items-center justify-center shrink-0">
-                        <span className="text-sm font-bold text-primary">{order.customer_name?.[0]?.toUpperCase()}</span>
-                      </div>
-                      <div>
-                        <p className="font-semibold">{order.customer_name}</p>
-                        <div className="flex flex-wrap gap-2 mt-1">
-                          <Badge variant="secondary">{order.garment_type}</Badge>
-                          <Badge className={priorityColors[order.priority]}>{order.priority}</Badge>
-                          <span className="text-xs text-muted-foreground">
-                            {format(new Date(order.order_date), 'dd MMM yyyy')}
-                            {order.due_date && ` → ${format(new Date(order.due_date), 'dd MMM')}`}
+                    {/* Left side - Customer Info */}
+                    <div className="flex-1">
+                      <div className="flex items-center gap-3">
+                        <div className="w-10 h-10 rounded-full bg-primary/10 flex items-center justify-center shrink-0">
+                          <span className="text-sm font-bold text-primary">
+                            {order.customer_name?.[0]?.toUpperCase()}
                           </span>
                         </div>
-                        {order.fabric_details && <p className="text-xs text-muted-foreground mt-1">{order.fabric_details}</p>}
-                        {order.courier_tracking_number && (
-                          <p className="text-xs text-blue-600 mt-1 flex items-center gap-1">
-                            <Truck className="w-3 h-3" /> {order.courier_company} — {order.courier_tracking_number} ({order.courier_status})
-                          </p>
-                        )}
+                        <div>
+                          <p className="font-semibold">{order.customer_name}</p>
+                          <div className="flex flex-wrap gap-2 mt-1">
+                            <Badge variant="secondary">{order.garment_type}</Badge>
+                            <Badge className={priorityColors[order.priority]}>{order.priority}</Badge>
+                            <span className="text-xs text-muted-foreground">
+                              {format(new Date(order.order_date), 'dd MMM yyyy')}
+                              {order.due_date && ` → Due: ${format(new Date(order.due_date), 'dd MMM')}`}
+                            </span>
+                          </div>
+                          
+                          {/* Quantity and Unit Price Display - NEW */}
+                          {order.quantity && order.quantity > 0 && (
+                            <div className="flex flex-wrap gap-3 mt-1">
+                              {order.quantity > 1 && (
+                                <span className="text-xs text-muted-foreground">
+                                  📦 Qty: {order.quantity} pcs
+                                </span>
+                              )}
+                              {order.unit_price && (
+                                <span className="text-xs text-muted-foreground">
+                                  💰 Unit: ₹{order.unit_price.toLocaleString('en-IN')}
+                                </span>
+                              )}
+                            </div>
+                          )}
+                          
+                          {order.fabric_details && (
+                            <p className="text-xs text-muted-foreground mt-1">{order.fabric_details}</p>
+                          )}
+                          {order.courier_tracking_number && (
+                            <p className="text-xs text-blue-600 mt-1 flex items-center gap-1">
+                              <Truck className="w-3 h-3" /> {order.courier_company} — {order.courier_tracking_number}
+                            </p>
+                          )}
+                        </div>
                       </div>
                     </div>
 
-                    <div className="flex flex-col md:items-end gap-2">
+                    {/* Right side - Amount and Actions */}
+                    <div className="flex flex-col items-end gap-2">
                       <div className="flex items-center gap-2">
                         <span className="text-lg font-bold">₹{order.total_amount?.toLocaleString('en-IN')}</span>
                         {balance > 0 && (
@@ -234,29 +259,18 @@ export default function Orders() {
                             Add Payment
                           </Button>
                         )}
-                        {balance > 0 && order.customer_phone && (
+                        {order.customer_phone && (
                           <a
-                            href={`https://wa.me/91${order.customer_phone}?text=${encodeURIComponent(`Hi ${order.customer_name}, your ${order.garment_type} order at Yasodha Ladies Tailoring has a pending balance of ₹${balance.toLocaleString('en-IN')}. Please make the payment at your earliest convenience. Thank you!`)}`}
+                            href={`https://wa.me/91${order.customer_phone}?text=${encodeURIComponent(`Hi ${order.customer_name}, your ${order.garment_type} order status: ${order.status}. Amount: ₹${order.total_amount?.toLocaleString('en-IN')}`)}`}
                             target="_blank"
                             rel="noopener noreferrer"
                           >
-                            <Button variant="ghost" size="sm" className="text-green-600" title="Send payment reminder via WhatsApp">
+                            <Button variant="ghost" size="sm" className="text-green-600">
                               <MessageCircle className="w-3 h-3" />
                             </Button>
                           </a>
                         )}
-                        {(!balance || !order.customer_phone) && order.customer_phone && (
-                          <a
-                            href={`https://wa.me/91${order.customer_phone}`}
-                            target="_blank"
-                            rel="noopener noreferrer"
-                          >
-                            <Button variant="ghost" size="sm" className="text-green-600" title="WhatsApp customer">
-                              <MessageCircle className="w-3 h-3" />
-                            </Button>
-                          </a>
-                        )}
-                        <Button variant="ghost" size="sm" className="text-blue-600" onClick={() => setCourierOrder(order)} title="Courier details">
+                        <Button variant="ghost" size="sm" className="text-blue-600" onClick={() => setCourierOrder(order)}>
                           <Truck className="w-3 h-3" />
                         </Button>
                         <Button variant="ghost" size="sm" onClick={() => { setEditingOrder(order); setShowForm(true); }}>
@@ -264,7 +278,9 @@ export default function Orders() {
                         </Button>
                         <AlertDialog>
                           <AlertDialogTrigger asChild>
-                            <Button variant="ghost" size="sm" className="text-destructive"><Trash2 className="w-3 h-3" /></Button>
+                            <Button variant="ghost" size="sm" className="text-destructive">
+                              <Trash2 className="w-3 h-3" />
+                            </Button>
                           </AlertDialogTrigger>
                           <AlertDialogContent>
                             <AlertDialogHeader>
@@ -273,7 +289,9 @@ export default function Orders() {
                             </AlertDialogHeader>
                             <AlertDialogFooter>
                               <AlertDialogCancel>Cancel</AlertDialogCancel>
-                              <AlertDialogAction onClick={() => deleteMutation.mutate(order.id)}>Delete</AlertDialogAction>
+                              <AlertDialogAction onClick={() => deleteMutation.mutate(order.id)}>
+                                Delete
+                              </AlertDialogAction>
                             </AlertDialogFooter>
                           </AlertDialogContent>
                         </AlertDialog>

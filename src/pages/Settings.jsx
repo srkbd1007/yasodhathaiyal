@@ -6,7 +6,8 @@ import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { Button } from '@/components/ui/button';
 import { Textarea } from '@/components/ui/textarea';
-import { Settings as SettingsIcon, Save, Store } from 'lucide-react';
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
+import { Settings as  Save, Store, DollarSign, Clock } from 'lucide-react';
 import { toast } from 'sonner';
 
 const GARMENT_TYPES = ["Blouse", "Salwar Kameez", "Churidar", "Lehenga", "Saree Blouse", "Anarkali", "Kurti", "Pavadai Davani", "Pattu Pavadai", "Skirt", "Pant"];
@@ -37,6 +38,9 @@ export default function Settings() {
     urgent_surcharge_percent: 25,
     express_surcharge_percent: 50,
     default_prices: {},
+    shop_status: 'open',
+    shop_message: '',
+    next_open_time: '',
   });
 
   useEffect(() => {
@@ -49,6 +53,9 @@ export default function Settings() {
         urgent_surcharge_percent: settings.urgent_surcharge_percent || 25,
         express_surcharge_percent: settings.express_surcharge_percent || 50,
         default_prices: settings.default_prices || {},
+        shop_status: settings.shop_status || 'open',
+        shop_message: settings.shop_message || '',
+        next_open_time: settings.next_open_time || '',
       });
     }
   }, [settings]);
@@ -57,7 +64,6 @@ export default function Settings() {
   const saveMutation = useMutation({
     mutationFn: async (data) => {
       if (settings && settings.id) {
-        // Update existing
         const { data: result, error } = await supabase
           .from('shop_settings')
           .update({ 
@@ -68,6 +74,9 @@ export default function Settings() {
             urgent_surcharge_percent: data.urgent_surcharge_percent,
             express_surcharge_percent: data.express_surcharge_percent,
             default_prices: data.default_prices,
+            shop_status: data.shop_status,
+            shop_message: data.shop_message,
+            next_open_time: data.next_open_time,
             updated_at: new Date().toISOString()
           })
           .eq('id', settings.id)
@@ -76,7 +85,6 @@ export default function Settings() {
         if (error) throw error;
         return result;
       } else {
-        // Create new
         const { data: result, error } = await supabase
           .from('shop_settings')
           .insert([{ 
@@ -87,6 +95,9 @@ export default function Settings() {
             urgent_surcharge_percent: data.urgent_surcharge_percent,
             express_surcharge_percent: data.express_surcharge_percent,
             default_prices: data.default_prices,
+            shop_status: data.shop_status,
+            shop_message: data.shop_message,
+            next_open_time: data.next_open_time,
             created_at: new Date().toISOString()
           }])
           .select()
@@ -120,13 +131,14 @@ export default function Settings() {
   if (isLoading) return <div className="text-center py-12 text-muted-foreground">Loading...</div>;
 
   return (
-    <div className="space-y-6 max-w-3xl">
+    <div className="space-y-6 max-w-3xl mx-auto">
       <div>
         <h1 className="text-3xl font-heading font-bold">Settings</h1>
         <p className="text-muted-foreground mt-1">Configure your shop details and pricing</p>
       </div>
 
       <form onSubmit={handleSubmit} className="space-y-6">
+        {/* Shop Details */}
         <Card>
           <CardHeader>
             <CardTitle className="flex items-center gap-2 text-base">
@@ -155,10 +167,53 @@ export default function Settings() {
           </CardContent>
         </Card>
 
+        {/* Shop Status */}
         <Card>
           <CardHeader>
             <CardTitle className="flex items-center gap-2 text-base">
-              <SettingsIcon className="w-5 h-5" /> Default Pricing (₹)
+              <Clock className="w-5 h-5" /> Shop Status
+            </CardTitle>
+          </CardHeader>
+          <CardContent className="space-y-4">
+            <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+              <div className="space-y-2">
+                <Label>Current Status</Label>
+                <Select value={form.shop_status} onValueChange={v => setForm({...form, shop_status: v})}>
+                  <SelectTrigger>
+                    <SelectValue />
+                  </SelectTrigger>
+                  <SelectContent>
+                    <SelectItem value="open">🟢 Open - Accepting Orders</SelectItem>
+                    <SelectItem value="closed">🔴 Closed - Not Accepting Orders</SelectItem>
+                    <SelectItem value="holiday">🟡 Holiday / Special Hours</SelectItem>
+                  </SelectContent>
+                </Select>
+              </div>
+            </div>
+            <div className="space-y-2">
+              <Label>Status Message</Label>
+              <Input 
+                value={form.shop_message || ''} 
+                onChange={e => setForm({...form, shop_message: e.target.value})}
+                placeholder="e.g., Closed for Diwali, reopening on Monday"
+              />
+            </div>
+            <div className="space-y-2">
+              <Label>Expected Opening Time (optional)</Label>
+              <Input 
+                type="datetime-local" 
+                value={form.next_open_time || ''} 
+                onChange={e => setForm({...form, next_open_time: e.target.value})}
+              />
+            </div>
+          </CardContent>
+        </Card>
+
+        {/* Standard Pricing */}
+        <Card>
+          <CardHeader>
+            <CardTitle className="flex items-center gap-2 text-base">
+              <DollarSign className="w-5 h-5" /> Standard Pricing (₹ per piece)
             </CardTitle>
           </CardHeader>
           <CardContent>
@@ -181,10 +236,12 @@ export default function Settings() {
               <div className="space-y-2">
                 <Label>Urgent Surcharge (%)</Label>
                 <Input type="number" value={form.urgent_surcharge_percent} onChange={e => setForm({...form, urgent_surcharge_percent: Number(e.target.value)})} />
+                <p className="text-xs text-muted-foreground">Extra charge for urgent orders</p>
               </div>
               <div className="space-y-2">
                 <Label>Express Surcharge (%)</Label>
                 <Input type="number" value={form.express_surcharge_percent} onChange={e => setForm({...form, express_surcharge_percent: Number(e.target.value)})} />
+                <p className="text-xs text-muted-foreground">Extra charge for express delivery</p>
               </div>
             </div>
           </CardContent>

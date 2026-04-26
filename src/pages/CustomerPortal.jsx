@@ -9,7 +9,7 @@ import { Dialog, DialogContent, DialogHeader, DialogTitle } from '@/components/u
 import { Label } from '@/components/ui/label';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { Textarea } from '@/components/ui/textarea';
-import { Scissors, Phone, Search, ShoppingBag, MessageCircle, Truck, MapPin, Images, Upload, Plus, Send } from 'lucide-react';
+import { Scissors, Phone, Search, ShoppingBag, MessageCircle, Truck, MapPin, Images, Upload, Plus, Send, Bell } from 'lucide-react';
 import { format } from 'date-fns';
 
 const statusColors = {
@@ -59,6 +59,10 @@ export default function CustomerPortal() {
   const [uploadingRequestImage, setUploadingRequestImage] = useState(false);
   const [customerRequests, setCustomerRequests] = useState([]);
   const [submittingRequest, setSubmittingRequest] = useState(false);
+  
+  // New state for notifications
+  const [showNotifications, setShowNotifications] = useState(false);
+  const [notifications, setNotifications] = useState([]);
   
   const queryClient = useQueryClient();
 
@@ -116,6 +120,30 @@ export default function CustomerPortal() {
         setCustomerRequests(data);
       }
     }
+  };
+
+  // Get customer notifications
+  const loadNotifications = async () => {
+    if (customer) {
+      const { data, error } = await supabase
+        .from('order_notifications')
+        .select('*')
+        .eq('customer_id', customer.id)
+        .order('sent_at', { ascending: false })
+        .limit(20);
+      if (!error && data) {
+        setNotifications(data);
+      }
+    }
+  };
+
+  // Mark notification as read
+  const markNotificationRead = async (id) => {
+    await supabase
+      .from('order_notifications')
+      .update({ is_read: true })
+      .eq('id', id);
+    loadNotifications();
   };
 
   // Upload to gallery
@@ -228,14 +256,32 @@ export default function CustomerPortal() {
     } else if (data) {
       setCustomer(data);
       setSearchPhone(phone.trim());
-      // Load customer's requests after login
-      setTimeout(() => loadCustomerRequests(), 500);
+      // Load customer's requests and notifications after login
+      setTimeout(() => {
+        loadCustomerRequests();
+        loadNotifications();
+      }, 500);
     } else {
       setNotFound(true);
     }
   };
 
   const stepIndex = (status) => statusSteps.findIndex(s => s.label === status);
+
+  // Get shop status color and message
+  const getShopStatusDisplay = () => {
+    if (!shop) return null;
+    switch (shop.shop_status) {
+      case 'closed':
+        return { color: 'bg-red-50 border-red-200', text: '🔴 Shop Currently Closed', icon: '🔴' };
+      case 'holiday':
+        return { color: 'bg-orange-50 border-orange-200', text: '🟡 Holiday / Special Hours', icon: '🟡' };
+      default:
+        return null;
+    }
+  };
+
+  const statusDisplay = getShopStatusDisplay();
 
   return (
     <div className="min-h-screen bg-gradient-to-br from-pink-50 to-rose-50">
@@ -253,21 +299,41 @@ export default function CustomerPortal() {
               <p className="text-xs text-muted-foreground">Customer Order Portal</p>
             </div>
           </div>
-          {shop?.phone && (
-            <a
-              href={`https://wa.me/91${shop.phone}`}
-              target="_blank"
-              rel="noopener noreferrer"
-              className="flex items-center gap-2 bg-green-500 hover:bg-green-600 text-white text-sm px-3 py-2 rounded-lg transition-colors"
-            >
-              <MessageCircle className="w-4 h-4" />
-              WhatsApp
-            </a>
-          )}
+          <div className="flex items-center gap-2">
+            {shop?.phone && (
+              <a
+                href={`https://wa.me/91${shop.phone}`}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="flex items-center gap-2 bg-green-500 hover:bg-green-600 text-white text-sm px-3 py-2 rounded-lg transition-colors"
+              >
+                <MessageCircle className="w-4 h-4" />
+                WhatsApp
+              </a>
+            )}
+          </div>
         </div>
       </header>
 
       <div className="max-w-3xl mx-auto px-4 py-8 space-y-6">
+        {/* Shop Status Banner */}
+        {statusDisplay && (
+          <Card className={`${statusDisplay.color} border`}>
+            <CardContent className="p-4 text-center">
+              <p className="font-semibold">{statusDisplay.text}</p>
+              <p className="text-sm mt-1">{shop?.shop_message || 'Please check back later'}</p>
+              {shop?.next_open_time && (
+                <p className="text-xs mt-1">Expected opening: {new Date(shop.next_open_time).toLocaleString()}</p>
+              )}
+              {shop?.phone && (
+                <a href={`tel:${shop.phone}`} className="text-sm text-blue-600 underline mt-2 inline-block">
+                  📞 Contact Shop
+                </a>
+              )}
+            </CardContent>
+          </Card>
+        )}
+
         {/* Search by phone */}
         <Card className="shadow-md">
           <CardHeader>
@@ -329,6 +395,48 @@ export default function CustomerPortal() {
                       <Send className="w-4 h-4" />
                       Send Request
                     </Button>
+                    {/* Notifications Bell */}
+                    <div className="relative">
+                      <Button 
+                        variant="ghost" 
+                        size="icon"
+                        onClick={() => setShowNotifications(!showNotifications)}
+                        className="relative"
+                      >
+                        <Bell className="w-5 h-5" />
+                        {notifications.filter(n => !n.is_read).length > 0 && (
+                          <span className="absolute -top-1 -right-1 w-4 h-4 bg-red-500 text-white text-xs rounded-full flex items-center justify-center">
+                            {notifications.filter(n => !n.is_read).length}
+                          </span>
+                        )}
+                      </Button>
+                      
+                      {showNotifications && (
+                        <Card className="absolute right-0 top-10 w-80 z-50 shadow-lg">
+                          <CardHeader className="py-2">
+                            <CardTitle className="text-sm">Notifications</CardTitle>
+                          </CardHeader>
+                          <CardContent className="max-h-96 overflow-y-auto p-0">
+                            {notifications.length === 0 ? (
+                              <p className="text-sm text-muted-foreground p-4 text-center">No notifications</p>
+                            ) : (
+                              notifications.map(n => (
+                                <div 
+                                  key={n.id} 
+                                  className={`p-3 border-b cursor-pointer ${!n.is_read ? 'bg-blue-50' : ''}`}
+                                  onClick={() => markNotificationRead(n.id)}
+                                >
+                                  <p className="text-sm">{n.message}</p>
+                                  <p className="text-xs text-muted-foreground mt-1">
+                                    {new Date(n.sent_at).toLocaleString()}
+                                  </p>
+                                </div>
+                              ))
+                            )}
+                          </CardContent>
+                        </Card>
+                      )}
+                    </div>
                   </div>
                 </div>
               </CardContent>
@@ -383,6 +491,7 @@ export default function CustomerPortal() {
               </Card>
             )}
 
+            {/* Orders Section */}
             <div>
               <h2 className="text-lg font-semibold mb-3 flex items-center gap-2">
                 <ShoppingBag className="w-5 h-5 text-primary" />

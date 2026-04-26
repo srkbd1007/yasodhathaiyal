@@ -13,7 +13,7 @@ const PRIORITIES = ["Normal", "Urgent", "Express"];
 const STATUSES = ["Pending", "Cutting", "Stitching", "Finishing", "Ready", "Delivered", "Cancelled"];
 
 export default function OrderForm({ order, preselectedCustomerId, onSubmit, onCancel }) {
-  // Get customers - no cache to always show new customers
+  // Get customers
   const { data: customers = [] } = useQuery({
     queryKey: ['customers'],
     queryFn: async () => {
@@ -27,12 +27,27 @@ export default function OrderForm({ order, preselectedCustomerId, onSubmit, onCa
     staleTime: 0,
   });
 
+  // Get shop settings for standard prices
+  const { data: settings } = useQuery({
+    queryKey: ['shop-settings'],
+    queryFn: async () => {
+      const { data, error } = await supabase
+        .from('shop_settings')
+        .select('default_prices, urgent_surcharge_percent, express_surcharge_percent')
+        .maybeSingle();
+      if (error) throw error;
+      return data;
+    },
+  });
+
   const [form, setForm] = useState({
     customer_id: order?.customer_id || preselectedCustomerId || '',
     customer_name: order?.customer_name || '',
     garment_type: order?.garment_type || '',
+    quantity: order?.quantity || 1,
     description: order?.description || '',
     fabric_details: order?.fabric_details || '',
+    unit_price: order?.unit_price || '',
     total_amount: order?.total_amount || '',
     paid_amount: order?.paid_amount || 0,
     status: order?.status || 'Pending',
@@ -57,6 +72,33 @@ export default function OrderForm({ order, preselectedCustomerId, onSubmit, onCa
     }
   }, [customers, preselectedCustomerId, form.customer_name]);
 
+  // Auto-set unit price when garment type changes (from settings)
+  useEffect(() => {
+    if (settings?.default_prices && form.garment_type) {
+      const standardPrice = settings.default_prices[form.garment_type];
+      if (standardPrice && !form.unit_price) {
+        setForm(prev => ({ ...prev, unit_price: standardPrice }));
+      }
+    }
+  }, [form.garment_type, settings]);
+
+  // Calculate total amount when quantity, unit price, or priority changes
+  useEffect(() => {
+    const quantity = Number(form.quantity) || 0;
+    const unitPrice = Number(form.unit_price) || 0;
+    let subtotal = quantity * unitPrice;
+    
+    // Apply surcharge based on priority
+    if (form.priority === 'Urgent' && settings?.urgent_surcharge_percent) {
+      subtotal = subtotal * (1 + settings.urgent_surcharge_percent / 100);
+    } else if (form.priority === 'Express' && settings?.express_surcharge_percent) {
+      subtotal = subtotal * (1 + settings.express_surcharge_percent / 100);
+    }
+    
+    const totalAmount = Math.round(subtotal);
+    setForm(prev => ({ ...prev, total_amount: totalAmount }));
+  }, [form.quantity, form.unit_price, form.priority, settings]);
+
   const handleCustomerChange = (customerId) => {
     const customer = customers.find(c => c.id === customerId);
     setForm({ ...form, customer_id: customerId, customer_name: customer?.name || '' });
@@ -68,6 +110,8 @@ export default function OrderForm({ order, preselectedCustomerId, onSubmit, onCa
       ...form, 
       total_amount: Number(form.total_amount), 
       paid_amount: Number(form.paid_amount),
+      unit_price: Number(form.unit_price),
+      quantity: Number(form.quantity),
       due_date: form.due_date || null,
       delivery_date: form.delivery_date || null
     };
@@ -122,16 +166,52 @@ export default function OrderForm({ order, preselectedCustomerId, onSubmit, onCa
             onChange={e => setForm({...form, due_date: e.target.value})} 
           />
         </div>
+      </div>
+
+      {/* Pricing Section */}
+      <div className="grid grid-cols-1 md:grid-cols-3 gap-4 p-4 bg-muted/30 rounded-lg">
+        <div className="space-y-2">
+          <Label>Quantity</Label>
+          <Input 
+            type="number" 
+            min="1"
+            value={form.quantity} 
+            onChange={e => setForm({...form, quantity: e.target.value})} 
+            required 
+            placeholder="Number of pieces" 
+          />
+        </div>
+        <div className="space-y-2">
+          <Label>Unit Price (₹)</Label>
+          <Input 
+            type="number" 
+            min="0"
+            value={form.unit_price} 
+            onChange={e => setForm({...form, unit_price: e.target.value})} 
+            required 
+            placeholder="Price per piece" 
+          />
+          <p className="text-xs text-muted-foreground">
+            Standard price from settings
+          </p>
+        </div>
         <div className="space-y-2">
           <Label>Total Amount (₹) *</Label>
           <Input 
             type="number" 
             value={form.total_amount} 
-            onChange={e => setForm({...form, total_amount: e.target.value})} 
-            required 
-            placeholder="0" 
+            readOnly
+            className="bg-primary/5 font-bold"
+            placeholder="Auto-calculated" 
           />
+          <p className="text-xs text-muted-foreground">
+            {form.priority === 'Urgent' && `+${settings?.urgent_surcharge_percent || 25}% urgent charge applied`}
+            {form.priority === 'Express' && `+${settings?.express_surcharge_percent || 50}% express charge applied`}
+          </p>
         </div>
+      </div>
+
+      <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
         <div className="space-y-2">
           <Label>Priority</Label>
           <Select value={form.priority} onValueChange={v => setForm({...form, priority: v})}>
@@ -144,29 +224,30 @@ export default function OrderForm({ order, preselectedCustomerId, onSubmit, onCa
           </Select>
         </div>
         {order && (
-          <>
-            <div className="space-y-2">
-              <Label>Status</Label>
-              <Select value={form.status} onValueChange={v => setForm({...form, status: v})}>
-                <SelectTrigger>
-                  <SelectValue />
-                </SelectTrigger>
-                <SelectContent>
-                  {STATUSES.map(s => <SelectItem key={s} value={s}>{s}</SelectItem>)}
-                </SelectContent>
-              </Select>
-            </div>
-            <div className="space-y-2">
-              <Label>Delivery Date</Label>
-              <Input 
-                type="date" 
-                value={form.delivery_date} 
-                onChange={e => setForm({...form, delivery_date: e.target.value})} 
-              />
-            </div>
-          </>
+          <div className="space-y-2">
+            <Label>Status</Label>
+            <Select value={form.status} onValueChange={v => setForm({...form, status: v})}>
+              <SelectTrigger>
+                <SelectValue />
+              </SelectTrigger>
+              <SelectContent>
+                {STATUSES.map(s => <SelectItem key={s} value={s}>{s}</SelectItem>)}
+              </SelectContent>
+            </Select>
+          </div>
+        )}
+        {order && (
+          <div className="space-y-2">
+            <Label>Delivery Date</Label>
+            <Input 
+              type="date" 
+              value={form.delivery_date} 
+              onChange={e => setForm({...form, delivery_date: e.target.value})} 
+            />
+          </div>
         )}
       </div>
+
       <div className="space-y-2">
         <Label>Fabric Details</Label>
         <Input 
