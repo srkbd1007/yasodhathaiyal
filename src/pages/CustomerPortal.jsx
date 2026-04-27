@@ -7,10 +7,11 @@ import { Input } from '@/components/ui/input';
 import { Badge } from '@/components/ui/badge';
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from '@/components/ui/dialog';
 import { Label } from '@/components/ui/label';
-import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { Textarea } from '@/components/ui/textarea';
-import { Scissors, Phone, Search, ShoppingBag, MessageCircle, Truck, MapPin, Images, Upload, Plus, Send, Bell } from 'lucide-react';
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
+import { Scissors, Phone, Search, ShoppingBag, MessageCircle, Truck, MapPin, Images, Upload, Plus, Send, Mic, Camera, CheckCircle2, Lock } from 'lucide-react';
 import { format } from 'date-fns';
+import VoiceRecorder from '@/components/portal/VoiceRecorder';
 
 const statusColors = {
   Pending: 'bg-yellow-100 text-yellow-800',
@@ -33,14 +34,6 @@ const statusSteps = [
 
 const GARMENT_TYPES = ["Blouse","Salwar Kameez","Churidar","Lehenga","Saree Blouse","Anarkali","Kurti","Pavadai Davani","Pattu Pavadai","Skirt","Pant","Other"];
 
-// Request Types
-const REQUEST_TYPES = [
-  { value: 'comment', label: 'General Comment' },
-  { value: 'inquiry', label: 'Inquiry / Question' },
-  { value: 'feedback', label: 'Feedback' },
-  { value: 'image', label: 'Design Reference Image' }
-];
-
 export default function CustomerPortal() {
   const [phone, setPhone] = useState('');
   const [searchPhone, setSearchPhone] = useState('');
@@ -51,18 +44,12 @@ export default function CustomerPortal() {
   const [uploading, setUploading] = useState(false);
   const [selectedGalleryItem, setSelectedGalleryItem] = useState(null);
   
-  // New state for customer requests
-  const [showRequestForm, setShowRequestForm] = useState(false);
-  const [requestComment, setRequestComment] = useState('');
-  const [requestImage, setRequestImage] = useState('');
-  const [requestType, setRequestType] = useState('comment');
-  const [uploadingRequestImage, setUploadingRequestImage] = useState(false);
-  const [customerRequests, setCustomerRequests] = useState([]);
-  const [submittingRequest, setSubmittingRequest] = useState(false);
-  
-  // New state for notifications
-  const [showNotifications, setShowNotifications] = useState(false);
-  const [notifications, setNotifications] = useState([]);
+  // Voice and Message features
+  const [showMessageDialog, setShowMessageDialog] = useState(false);
+  const [messageText, setMessageText] = useState('');
+  const [showVoiceRecorder, setShowVoiceRecorder] = useState(false);
+  const [showGalleryPicker, setShowGalleryPicker] = useState(false);
+  const [lightboxItem, setLightboxItem] = useState(null);
   
   const queryClient = useQueryClient();
 
@@ -94,7 +81,22 @@ export default function CustomerPortal() {
   });
   const shop = shopSettings?.[0];
 
-  // Get gallery items
+  // Get owner gallery items (for customer to pick from)
+  const { data: ownerGallery = [] } = useQuery({
+    queryKey: ['owner-gallery'],
+    queryFn: async () => {
+      const { data, error } = await supabase
+        .from('gallery')
+        .select('*')
+        .eq('is_public', true)
+        .eq('uploaded_by', 'Owner')
+        .order('created_at', { ascending: false });
+      if (error) throw error;
+      return data;
+    },
+  });
+
+  // Get public gallery items
   const { data: galleryItems = [] } = useQuery({
     queryKey: ['portal-gallery'],
     queryFn: async () => {
@@ -108,112 +110,158 @@ export default function CustomerPortal() {
     },
   });
 
-  // Get customer's own requests
-  const loadCustomerRequests = async () => {
-    if (customer) {
-      const { data, error } = await supabase
-        .from('customer_requests')
-        .select('*')
-        .eq('customer_id', customer.id)
-        .order('created_at', { ascending: false });
-      if (!error && data) {
-        setCustomerRequests(data);
-      }
-    }
-  };
-
-  // Get customer notifications
-  const loadNotifications = async () => {
-    if (customer) {
-      const { data, error } = await supabase
-        .from('order_notifications')
-        .select('*')
-        .eq('customer_id', customer.id)
-        .order('sent_at', { ascending: false })
-        .limit(20);
-      if (!error && data) {
-        setNotifications(data);
-      }
-    }
-  };
-
-  // Mark notification as read
-  const markNotificationRead = async (id) => {
-    await supabase
-      .from('order_notifications')
-      .update({ is_read: true })
-      .eq('id', id);
-    loadNotifications();
-  };
-
-  // Upload to gallery
-  const uploadMutation = useMutation({
+  // Send text message
+  const sendMessageMutation = useMutation({
     mutationFn: async (data) => {
       const { data: result, error } = await supabase
-        .from('gallery')
-        .insert([{ ...data, created_at: new Date() }])
+        .from('customer_requests')
+        .insert([{
+          customer_id: customer.id,
+          customer_name: customer.name,
+          customer_phone: customer.phone,
+          request_type: 'inquiry',
+          comment: data.message,
+          status: 'pending'
+        }])
         .select()
         .single();
       if (error) throw error;
       return result;
     },
     onSuccess: () => {
+      setMessageText('');
+      setShowMessageDialog(false);
+    }
+  });
+
+  // Select design from gallery
+  const selectGalleryMutation = useMutation({
+    mutationFn: async (data) => {
+      const { data: result, error } = await supabase
+        .from('customer_requests')
+        .insert([{
+          customer_id: customer.id,
+          customer_name: customer.name,
+          customer_phone: customer.phone,
+          request_type: 'image',
+          comment: `Selected design: ${data.title}`,
+          image_url: data.image_url,
+          status: 'pending'
+        }])
+        .select()
+        .single();
+      if (error) throw error;
+      return result;
+    },
+    onSuccess: () => {
+      setSelectedGalleryItem(null);
+      setShowGalleryPicker(false);
+    }
+  });
+
+  // Upload design to gallery
+  const uploadMutation = useMutation({
+    mutationFn: async (data) => {
+      // Upload to gallery
+      const { data: galleryResult, error: galleryError } = await supabase
+        .from('gallery')
+        .insert([{
+          title: data.title,
+          garment_type: data.garment_type,
+          description: data.description,
+          image_url: data.image_url,
+          uploaded_by: 'Customer',
+          customer_name: customer.name,
+          customer_phone: customer.phone,
+          is_public: true
+        }])
+        .select()
+        .single();
+      
+      if (galleryError) throw galleryError;
+      
+      // Also create a request to notify tailor
+      const { error: requestError } = await supabase
+        .from('customer_requests')
+        .insert([{
+          customer_id: customer.id,
+          customer_name: customer.name,
+          customer_phone: customer.phone,
+          request_type: 'image',
+          comment: `New design uploaded: ${data.title || data.garment_type}`,
+          image_url: data.image_url,
+          status: 'pending'
+        }]);
+      
+      if (requestError) throw requestError;
+      
+      return galleryResult;
+    },
+    onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ['portal-gallery'] });
+      queryClient.invalidateQueries({ queryKey: ['owner-gallery'] });
       setShowUploadDialog(false);
       setUploadForm({ title: '', garment_type: 'Blouse', description: '', image_url: '' });
     }
   });
 
-  // Submit customer request
-  const submitCustomerRequest = async () => {
-    if (!requestComment && !requestImage) {
-      alert('Please add a message or image');
-      return;
-    }
+  // Handle voice message
+  const handleVoiceReady = async (audioBlob) => {
+    setUploading(true);
     
-    setSubmittingRequest(true);
-    
-    const requestData = {
-      customer_id: customer.id,
-      customer_name: customer.name,
-      customer_phone: customer.phone,
-      request_type: requestType,
-      comment: requestComment,
-      image_url: requestImage || null,
-      status: 'pending'
+    // Convert blob to base64 for storage
+    const reader = new FileReader();
+    reader.onloadend = async () => {
+      const audioBase64 = reader.result;
+      
+      const { error } = await supabase
+        .from('customer_requests')
+        .insert([{
+          customer_id: customer.id,
+          customer_name: customer.name,
+          customer_phone: customer.phone,
+          request_type: 'comment',
+          comment: '🎤 Voice message sent',
+          image_url: audioBase64,
+          status: 'pending'
+        }]);
+      
+      setUploading(false);
+      setShowVoiceRecorder(false);
+      setShowMessageDialog(false);
+      
+      if (error) {
+        console.error('Error sending voice message:', error);
+        alert('Failed to send voice message');
+      } else {
+        alert('Voice message sent successfully!');
+      }
     };
-    
-    const { data, error } = await supabase
-      .from('customer_requests')
-      .insert([requestData])
-      .select()
-      .single();
-    
-    setSubmittingRequest(false);
-    
-    if (error) {
-      console.error('Error submitting request:', error);
-      alert('Failed to send request. Please try again.');
-    } else {
-      alert('Your request has been sent to the tailor!');
-      setShowRequestForm(false);
-      setRequestComment('');
-      setRequestImage('');
-      setRequestType('comment');
-      loadCustomerRequests();
-    }
+    reader.readAsDataURL(audioBlob);
   };
 
-  const handleRequestImageUpload = async (e) => {
-    const file = e.target.files[0];
-    if (!file) return;
-    setUploadingRequestImage(true);
-    const reader = new FileReader();
-    reader.onloadend = () => {
-      setRequestImage(reader.result);
-      setUploadingRequestImage(false);
-    };
-    reader.readAsDataURL(file);
+  const handleSendMessage = async () => {
+    if (!messageText.trim()) return;
+    
+    const { error } = await supabase
+      .from('customer_requests')
+      .insert([{
+        customer_id: customer.id,
+        customer_name: customer.name,
+        customer_phone: customer.phone,
+        request_type: 'inquiry',
+        comment: messageText.trim(),
+        status: 'pending'
+      }]);
+    
+    if (error) {
+      console.error('Error sending message:', error);
+      alert('Failed to send message');
+    } else {
+      setMessageText('');
+      setShowMessageDialog(false);
+      alert('Message sent successfully!');
+    }
   };
 
   const handleImageUpload = async (e) => {
@@ -230,13 +278,7 @@ export default function CustomerPortal() {
 
   const handleUploadSubmit = (e) => {
     e.preventDefault();
-    uploadMutation.mutate({
-      ...uploadForm,
-      uploaded_by: 'Customer',
-      customer_name: customer?.name || '',
-      customer_phone: customer?.phone || searchPhone,
-      is_public: true
-    });
+    uploadMutation.mutate(uploadForm);
   };
 
   const handleSearch = async () => {
@@ -256,19 +298,32 @@ export default function CustomerPortal() {
     } else if (data) {
       setCustomer(data);
       setSearchPhone(phone.trim());
-      // Load customer's requests and notifications after login
-      setTimeout(() => {
-        loadCustomerRequests();
-        loadNotifications();
-      }, 500);
     } else {
       setNotFound(true);
     }
   };
 
+  const handleGallerySelect = (item) => {
+    setSelectedGalleryItem(item);
+  };
+
+  const confirmGallerySelection = () => {
+    if (!selectedGalleryItem) return;
+    selectGalleryMutation.mutate({
+      title: selectedGalleryItem.title || selectedGalleryItem.garment_type,
+      image_url: selectedGalleryItem.image_url
+    });
+  };
+
   const stepIndex = (status) => statusSteps.findIndex(s => s.label === status);
 
-  // Get shop status color and message
+  // Check if any active order is at Cutting stage or beyond
+  const isCuttingOrBeyond = (order) => {
+    const lockStatuses = ['Cutting', 'Stitching', 'Finishing', 'Ready', 'Delivered'];
+    return lockStatuses.includes(order.status);
+  };
+
+  // Get shop status display
   const getShopStatusDisplay = () => {
     if (!shop) return null;
     switch (shop.shop_status) {
@@ -299,19 +354,17 @@ export default function CustomerPortal() {
               <p className="text-xs text-muted-foreground">Customer Order Portal</p>
             </div>
           </div>
-          <div className="flex items-center gap-2">
-            {shop?.phone && (
-              <a
-                href={`https://wa.me/91${shop.phone}`}
-                target="_blank"
-                rel="noopener noreferrer"
-                className="flex items-center gap-2 bg-green-500 hover:bg-green-600 text-white text-sm px-3 py-2 rounded-lg transition-colors"
-              >
-                <MessageCircle className="w-4 h-4" />
-                WhatsApp
-              </a>
-            )}
-          </div>
+          {shop?.phone && (
+            <a
+              href={`https://wa.me/91${shop.phone}`}
+              target="_blank"
+              rel="noopener noreferrer"
+              className="flex items-center gap-2 bg-green-500 hover:bg-green-600 text-white text-sm px-3 py-2 rounded-lg transition-colors"
+            >
+              <MessageCircle className="w-4 h-4" />
+              WhatsApp
+            </a>
+          )}
         </div>
       </header>
 
@@ -324,11 +377,6 @@ export default function CustomerPortal() {
               <p className="text-sm mt-1">{shop?.shop_message || 'Please check back later'}</p>
               {shop?.next_open_time && (
                 <p className="text-xs mt-1">Expected opening: {new Date(shop.next_open_time).toLocaleString()}</p>
-              )}
-              {shop?.phone && (
-                <a href={`tel:${shop.phone}`} className="text-sm text-blue-600 underline mt-2 inline-block">
-                  📞 Contact Shop
-                </a>
               )}
             </CardContent>
           </Card>
@@ -377,6 +425,13 @@ export default function CustomerPortal() {
                     </p>
                   </div>
                   <div className="flex gap-2">
+                    <Button 
+                      variant="outline" 
+                      size="sm"
+                      onClick={() => setShowMessageDialog(true)}
+                    >
+                      <Send className="w-3.5 h-3.5 mr-1" /> Message
+                    </Button>
                     <a
                       href={`https://wa.me/91${customer.phone}`}
                       target="_blank"
@@ -386,110 +441,10 @@ export default function CustomerPortal() {
                       <MessageCircle className="w-4 h-4" />
                       WhatsApp
                     </a>
-                    {/* Send Request Button */}
-                    <Button 
-                      variant="outline" 
-                      className="gap-2"
-                      onClick={() => setShowRequestForm(true)}
-                    >
-                      <Send className="w-4 h-4" />
-                      Send Request
-                    </Button>
-                    {/* Notifications Bell */}
-                    <div className="relative">
-                      <Button 
-                        variant="ghost" 
-                        size="icon"
-                        onClick={() => setShowNotifications(!showNotifications)}
-                        className="relative"
-                      >
-                        <Bell className="w-5 h-5" />
-                        {notifications.filter(n => !n.is_read).length > 0 && (
-                          <span className="absolute -top-1 -right-1 w-4 h-4 bg-red-500 text-white text-xs rounded-full flex items-center justify-center">
-                            {notifications.filter(n => !n.is_read).length}
-                          </span>
-                        )}
-                      </Button>
-                      
-                      {showNotifications && (
-                        <Card className="absolute right-0 top-10 w-80 z-50 shadow-lg">
-                          <CardHeader className="py-2">
-                            <CardTitle className="text-sm">Notifications</CardTitle>
-                          </CardHeader>
-                          <CardContent className="max-h-96 overflow-y-auto p-0">
-                            {notifications.length === 0 ? (
-                              <p className="text-sm text-muted-foreground p-4 text-center">No notifications</p>
-                            ) : (
-                              notifications.map(n => (
-                                <div 
-                                  key={n.id} 
-                                  className={`p-3 border-b cursor-pointer ${!n.is_read ? 'bg-blue-50' : ''}`}
-                                  onClick={() => markNotificationRead(n.id)}
-                                >
-                                  <p className="text-sm">{n.message}</p>
-                                  <p className="text-xs text-muted-foreground mt-1">
-                                    {new Date(n.sent_at).toLocaleString()}
-                                  </p>
-                                </div>
-                              ))
-                            )}
-                          </CardContent>
-                        </Card>
-                      )}
-                    </div>
                   </div>
                 </div>
               </CardContent>
             </Card>
-
-            {/* Customer Requests History */}
-            {customerRequests.length > 0 && (
-              <Card>
-                <CardHeader>
-                  <CardTitle className="text-base flex items-center gap-2">
-                    <MessageCircle className="w-4 h-4" />
-                    Your Requests & Responses
-                  </CardTitle>
-                </CardHeader>
-                <CardContent>
-                  <div className="space-y-3 max-h-64 overflow-y-auto">
-                    {customerRequests.map(req => (
-                      <div key={req.id} className="border-b pb-3 last:border-0">
-                        <div className="flex justify-between items-center mb-1">
-                          <Badge variant="outline" className="text-xs">
-                            {REQUEST_TYPES.find(t => t.value === req.request_type)?.label || req.request_type}
-                          </Badge>
-                          <span className="text-xs text-muted-foreground">
-                            {new Date(req.created_at).toLocaleDateString()}
-                          </span>
-                        </div>
-                        <p className="text-sm mt-1">{req.comment}</p>
-                        {req.image_url && (
-                          <img 
-                            src={req.image_url} 
-                            alt="request" 
-                            className="w-16 h-16 object-cover rounded-md mt-1 cursor-pointer"
-                            onClick={() => window.open(req.image_url, '_blank')}
-                          />
-                        )}
-                        {req.admin_response && (
-                          <div className="mt-2 p-2 bg-primary/10 rounded-md">
-                            <p className="text-xs font-semibold text-primary">Tailor's Response:</p>
-                            <p className="text-sm">{req.admin_response}</p>
-                          </div>
-                        )}
-                        <Badge className="mt-1 text-xs">
-                          {req.status === 'pending' && 'Pending'}
-                          {req.status === 'seen' && 'Seen by Tailor'}
-                          {req.status === 'replied' && 'Replied'}
-                          {req.status === 'resolved' && 'Resolved'}
-                        </Badge>
-                      </div>
-                    ))}
-                  </div>
-                </CardContent>
-              </Card>
-            )}
 
             {/* Orders Section */}
             <div>
@@ -509,8 +464,15 @@ export default function CustomerPortal() {
                   {orders.map(order => {
                     const balance = (order.total_amount || 0) - (order.paid_amount || 0);
                     const currentStep = stepIndex(order.status);
+                    const locked = isCuttingOrBeyond(order);
                     return (
-                      <Card key={order.id} className="shadow-sm">
+                      <Card key={order.id} className="shadow-sm overflow-hidden">
+                        {locked && order.status === 'Cutting' && (
+                          <div className="bg-blue-50 border-b border-blue-200 px-4 py-2 flex items-center gap-2 text-xs text-blue-700">
+                            <Lock className="w-3.5 h-3.5" />
+                            <span>Your garment is now in <strong>Cutting</strong> stage — no design modifications can be accepted at this point.</span>
+                          </div>
+                        )}
                         <CardContent className="p-5">
                           <div className="flex items-center justify-between mb-3">
                             <div>
@@ -534,7 +496,7 @@ export default function CustomerPortal() {
                                     <div className="flex flex-col items-center">
                                       <div className={`w-8 h-8 rounded-full flex items-center justify-center text-base border-2 transition-colors ${
                                         i <= currentStep
-                                          ? 'bg-primary border-primary'
+                                          ? 'bg-primary border-primary text-white'
                                           : 'bg-white border-gray-300'
                                       }`}>
                                         {i < currentStep ? '✓' : step.icon}
@@ -555,6 +517,9 @@ export default function CustomerPortal() {
                           {order.description && (
                             <p className="text-xs text-muted-foreground mb-3">{order.description}</p>
                           )}
+                          {order.notes && (
+                            <p className="text-xs text-muted-foreground mb-3 italic">Note: {order.notes}</p>
+                          )}
 
                           {/* Courier info */}
                           {order.courier_tracking_number && (
@@ -565,8 +530,6 @@ export default function CustomerPortal() {
                               <div className="grid grid-cols-2 gap-x-4 gap-y-1 text-xs text-blue-900">
                                 {order.courier_company && <span><span className="text-muted-foreground">Company:</span> {order.courier_company}</span>}
                                 <span><span className="text-muted-foreground">Tracking:</span> <strong>{order.courier_tracking_number}</strong></span>
-                                {order.courier_dispatch_date && <span><span className="text-muted-foreground">Dispatched:</span> {format(new Date(order.courier_dispatch_date), 'dd MMM yyyy')}</span>}
-                                {order.courier_expected_date && <span><span className="text-muted-foreground">Expected:</span> {format(new Date(order.courier_expected_date), 'dd MMM yyyy')}</span>}
                                 {order.courier_status && <span className="col-span-2"><span className="text-muted-foreground">Status:</span> <span className="font-semibold">{order.courier_status}</span></span>}
                               </div>
                               {order.customer_address && (
@@ -586,14 +549,15 @@ export default function CustomerPortal() {
                                 </span>
                               )}
                             </div>
-                            {balance > 0 && (
+                            {balance > 0 ? (
                               <Badge variant="outline" className="text-destructive border-destructive/30 text-xs">
                                 Balance: ₹{balance.toLocaleString('en-IN')}
                               </Badge>
-                            )}
-                            {balance === 0 && order.status !== 'Cancelled' && (
-                              <Badge className="bg-green-100 text-green-800 text-xs">Fully Paid</Badge>
-                            )}
+                            ) : order.status !== 'Cancelled' ? (
+                              <Badge className="bg-green-100 text-green-800 text-xs flex items-center gap-1">
+                                <CheckCircle2 className="w-3 h-3" /> Fully Paid
+                              </Badge>
+                            ) : null}
                           </div>
                         </CardContent>
                       </Card>
@@ -605,76 +569,29 @@ export default function CustomerPortal() {
           </>
         )}
 
-        {/* Request Form Dialog */}
-        <Dialog open={showRequestForm} onOpenChange={setShowRequestForm}>
-          <DialogContent className="max-w-md">
-            <DialogHeader>
-              <DialogTitle>Send Message to Tailor</DialogTitle>
-            </DialogHeader>
-            <div className="space-y-4">
-              <div>
-                <Label>Request Type</Label>
-                <Select value={requestType} onValueChange={setRequestType}>
-                  <SelectTrigger>
-                    <SelectValue />
-                  </SelectTrigger>
-                  <SelectContent>
-                    {REQUEST_TYPES.map(type => (
-                      <SelectItem key={type.value} value={type.value}>{type.label}</SelectItem>
-                    ))}
-                  </SelectContent>
-                </Select>
-              </div>
-              
-              <div>
-                <Label>Your Message</Label>
-                <Textarea 
-                  value={requestComment}
-                  onChange={(e) => setRequestComment(e.target.value)}
-                  placeholder="Write your message here..."
-                  rows={4}
-                />
-              </div>
-              
-              <div>
-                <Label>Upload Image (optional)</Label>
-                {requestImage && (
-                  <div className="mb-2">
-                    <img src={requestImage} alt="preview" className="w-24 h-24 object-cover rounded-md" />
-                  </div>
-                )}
-                <label className="flex items-center gap-2 cursor-pointer border border-dashed rounded-md p-2 hover:bg-muted/50">
-                  {uploadingRequestImage ? 'Uploading...' : requestImage ? 'Change Image' : '📷 Upload Image'}
-                  <input type="file" accept="image/*" className="hidden" onChange={handleRequestImageUpload} />
-                </label>
-              </div>
-              
-              <div className="flex gap-2 pt-2">
-                <Button onClick={submitCustomerRequest} disabled={submittingRequest}>
-                  {submittingRequest ? 'Sending...' : 'Send Request'}
-                </Button>
-                <Button variant="outline" onClick={() => setShowRequestForm(false)}>Cancel</Button>
-              </div>
-            </div>
-          </DialogContent>
-        </Dialog>
-
         {/* Design Gallery */}
         <div>
-          <div className="flex items-center justify-between mb-3">
+          <div className="flex items-center justify-between mb-3 flex-wrap gap-2">
             <h2 className="text-lg font-semibold flex items-center gap-2">
               <Images className="w-5 h-5 text-primary" /> Design Gallery
             </h2>
-            <Button size="sm" onClick={() => setShowUploadDialog(true)}>
-              <Plus className="w-3 h-3 mr-1" /> Upload Design
-            </Button>
+            <div className="flex gap-2">
+              {customer && (
+                <Button size="sm" variant="outline" onClick={() => setShowGalleryPicker(true)}>
+                  Select from Gallery
+                </Button>
+              )}
+              <Button size="sm" onClick={() => setShowUploadDialog(true)}>
+                <Plus className="w-3 h-3 mr-1" /> Upload Design
+              </Button>
+            </div>
           </div>
           {galleryItems.length === 0 ? (
             <Card><CardContent className="py-8 text-center text-muted-foreground text-sm">No designs yet.</CardContent></Card>
           ) : (
             <div className="grid grid-cols-2 sm:grid-cols-3 gap-3">
               {galleryItems.map(item => (
-                <Card key={item.id} className="overflow-hidden cursor-pointer hover:shadow-md transition-shadow" onClick={() => setSelectedGalleryItem(item)}>
+                <Card key={item.id} className="overflow-hidden cursor-pointer hover:shadow-md transition-shadow" onClick={() => setLightboxItem(item)}>
                   <div className="aspect-square overflow-hidden bg-muted">
                     <img src={item.image_url} alt={item.title || item.garment_type} className="w-full h-full object-cover hover:scale-105 transition-transform duration-300" />
                   </div>
@@ -682,7 +599,7 @@ export default function CustomerPortal() {
                     <p className="text-xs font-semibold truncate">{item.title || item.garment_type}</p>
                     <div className="flex items-center justify-between mt-1">
                       <Badge variant="outline" className="text-xs px-1 py-0">{item.garment_type}</Badge>
-                      <span className="text-xs text-muted-foreground">{item.uploaded_by}</span>
+                      {item.price && <span className="text-xs font-semibold text-primary">₹{item.price.toLocaleString('en-IN')}</span>}
                     </div>
                   </CardContent>
                 </Card>
@@ -691,75 +608,12 @@ export default function CustomerPortal() {
           )}
         </div>
 
-        {/* Upload Design Dialog */}
-        <Dialog open={showUploadDialog} onOpenChange={setShowUploadDialog}>
-          <DialogContent className="max-w-md">
-            <DialogHeader>
-              <DialogTitle>Upload Your Design Reference</DialogTitle>
-            </DialogHeader>
-            <form onSubmit={handleUploadSubmit} className="space-y-4">
-              <div className="space-y-2">
-                <Label>Design Image</Label>
-                {uploadForm.image_url ? (
-                  <div>
-                    <img src={uploadForm.image_url} alt="preview" className="w-full h-40 object-cover rounded-lg" />
-                    <Button type="button" variant="outline" size="sm" className="mt-2" onClick={() => setUploadForm(f => ({ ...f, image_url: '' }))}>Change</Button>
-                  </div>
-                ) : (
-                  <label className="flex flex-col items-center justify-center w-full h-32 border-2 border-dashed rounded-lg cursor-pointer hover:bg-muted/50 transition-colors">
-                    <Upload className="w-7 h-7 text-muted-foreground mb-1" />
-                    <span className="text-sm text-muted-foreground">{uploading ? 'Uploading...' : 'Click to upload'}</span>
-                    <input type="file" accept="image/*" className="hidden" onChange={handleImageUpload} disabled={uploading} />
-                  </label>
-                )}
-              </div>
-              <div className="space-y-1">
-                <Label>Garment Type</Label>
-                <Select value={uploadForm.garment_type} onValueChange={v => setUploadForm(f => ({ ...f, garment_type: v }))}>
-                  <SelectTrigger><SelectValue /></SelectTrigger>
-                  <SelectContent>
-                    {GARMENT_TYPES.map(g => <SelectItem key={g} value={g}>{g}</SelectItem>)}
-                  </SelectContent>
-                </Select>
-              </div>
-              <div className="space-y-1">
-                <Label>Title (optional)</Label>
-                <Input value={uploadForm.title} onChange={e => setUploadForm(f => ({ ...f, title: e.target.value }))} placeholder="e.g. Blouse design I like" />
-              </div>
-              <div className="flex justify-end gap-2">
-                <Button type="button" variant="outline" onClick={() => setShowUploadDialog(false)}>Cancel</Button>
-                <Button type="submit" disabled={uploadMutation.isPending || !uploadForm.image_url}>
-                  {uploadMutation.isPending ? 'Uploading...' : 'Share Design'}
-                </Button>
-              </div>
-            </form>
-          </DialogContent>
-        </Dialog>
-
-        {/* Gallery Lightbox */}
-        <Dialog open={!!selectedGalleryItem} onOpenChange={() => setSelectedGalleryItem(null)}>
-          <DialogContent className="max-w-lg">
-            {selectedGalleryItem && (
-              <div className="space-y-3">
-                <img src={selectedGalleryItem.image_url} alt={selectedGalleryItem.title} className="w-full max-h-[55vh] object-contain rounded-lg" />
-                <div>
-                  <h3 className="font-semibold">{selectedGalleryItem.title || selectedGalleryItem.garment_type}</h3>
-                  {selectedGalleryItem.description && <p className="text-sm text-muted-foreground mt-1">{selectedGalleryItem.description}</p>}
-                  <div className="flex gap-2 mt-2">
-                    <Badge variant="outline">{selectedGalleryItem.garment_type}</Badge>
-                    <Badge variant="secondary">By {selectedGalleryItem.uploaded_by}</Badge>
-                  </div>
-                </div>
-              </div>
-            )}
-          </DialogContent>
-        </Dialog>
-
         {/* Contact footer */}
         {shop && (
           <Card className="bg-white/60">
             <CardContent className="p-4 text-center text-sm text-muted-foreground">
               <p className="font-semibold text-foreground text-base">{shop.shop_name || 'Yasodha Ladies Tailoring'}</p>
+              {shop.address && <p className="text-xs text-muted-foreground mt-1">{shop.address}</p>}
               {shop.phone && (
                 <div className="flex items-center justify-center gap-4 mt-3">
                   <a href={`tel:${shop.phone}`} className="flex items-center gap-1.5 text-primary font-medium hover:underline">
@@ -779,6 +633,170 @@ export default function CustomerPortal() {
           </Card>
         )}
       </div>
+
+      {/* Message Dialog with Voice Recording */}
+      <Dialog open={showMessageDialog} onOpenChange={(v) => { setShowMessageDialog(v); setShowVoiceRecorder(false); }}>
+        <DialogContent className="max-w-md">
+          <DialogHeader>
+            <DialogTitle>Send a Message to the Shop</DialogTitle>
+          </DialogHeader>
+          <div className="space-y-3">
+            {showVoiceRecorder ? (
+              <VoiceRecorder
+                onAudioReady={handleVoiceReady}
+                onCancel={() => setShowVoiceRecorder(false)}
+              />
+            ) : (
+              <>
+                <p className="text-sm text-muted-foreground">Your message will be sent to the tailor. They'll respond via WhatsApp or call.</p>
+                <Textarea
+                  placeholder="Type your message here..."
+                  value={messageText}
+                  onChange={e => setMessageText(e.target.value)}
+                  className="min-h-[100px]"
+                />
+                <div className="flex gap-2 flex-wrap">
+                  <Button
+                    type="button"
+                    variant="outline"
+                    size="sm"
+                    className="flex items-center gap-1.5 text-primary border-primary/30"
+                    onClick={() => setShowVoiceRecorder(true)}
+                  >
+                    <Mic className="w-4 h-4" /> Send Voice Message
+                  </Button>
+                </div>
+                <div className="flex justify-end gap-2 mt-2">
+                  <Button variant="outline" onClick={() => setShowMessageDialog(false)}>Cancel</Button>
+                  <Button onClick={handleSendMessage} disabled={!messageText.trim()}>
+                    <Send className="w-4 h-4 mr-1" /> Send Message
+                  </Button>
+                </div>
+              </>
+            )}
+          </div>
+        </DialogContent>
+      </Dialog>
+
+      {/* Upload Design Dialog with Camera Option */}
+      <Dialog open={showUploadDialog} onOpenChange={setShowUploadDialog}>
+        <DialogContent className="max-w-md">
+          <DialogHeader>
+            <DialogTitle>Upload Your Design Reference</DialogTitle>
+          </DialogHeader>
+          <form onSubmit={handleUploadSubmit} className="space-y-4">
+            <div className="space-y-2">
+              <Label>Design Image</Label>
+              {uploadForm.image_url ? (
+                <div>
+                  <img src={uploadForm.image_url} alt="preview" className="w-full h-40 object-cover rounded-lg" />
+                  <Button type="button" variant="outline" size="sm" className="mt-2" onClick={() => setUploadForm(f => ({ ...f, image_url: '' }))}>Change</Button>
+                </div>
+              ) : (
+                <div className="space-y-2">
+                  {/* Choose from Gallery / Files */}
+                  <label className="flex items-center justify-center gap-2 w-full h-14 border-2 border-dashed rounded-lg cursor-pointer hover:bg-muted/50 transition-colors">
+                    <Upload className="w-5 h-5 text-muted-foreground" />
+                    <span className="text-sm text-muted-foreground">{uploading ? 'Uploading...' : 'Choose from Gallery / Files'}</span>
+                    <input type="file" accept="image/*" className="hidden" onChange={handleImageUpload} disabled={uploading} />
+                  </label>
+                  {/* Take Photo with Camera */}
+                  <label className="flex items-center justify-center gap-2 w-full h-14 border-2 border-dashed border-primary/30 rounded-lg cursor-pointer hover:bg-primary/5 transition-colors">
+                    <Camera className="w-5 h-5 text-primary" />
+                    <span className="text-sm text-primary font-medium">{uploading ? 'Uploading...' : 'Take Photo with Camera'}</span>
+                    <input type="file" accept="image/*" capture="environment" className="hidden" onChange={handleImageUpload} disabled={uploading} />
+                  </label>
+                </div>
+              )}
+            </div>
+            <div className="space-y-1">
+              <Label>Garment Type</Label>
+              <Select value={uploadForm.garment_type} onValueChange={v => setUploadForm(f => ({ ...f, garment_type: v }))}>
+                <SelectTrigger><SelectValue /></SelectTrigger>
+                <SelectContent>
+                  {GARMENT_TYPES.map(g => <SelectItem key={g} value={g}>{g}</SelectItem>)}
+                </SelectContent>
+              </Select>
+            </div>
+            <div className="space-y-1">
+              <Label>Title / Notes (optional)</Label>
+              <Input value={uploadForm.title} onChange={e => setUploadForm(f => ({ ...f, title: e.target.value }))} placeholder="e.g. Blouse design I like" />
+            </div>
+            <div className="flex justify-end gap-2">
+              <Button type="button" variant="outline" onClick={() => setShowUploadDialog(false)}>Cancel</Button>
+              <Button type="submit" disabled={uploadMutation.isPending || !uploadForm.image_url}>
+                {uploadMutation.isPending ? 'Sharing...' : 'Share Design'}
+              </Button>
+            </div>
+          </form>
+        </DialogContent>
+      </Dialog>
+
+      {/* Select from Owner Gallery */}
+      <Dialog open={showGalleryPicker} onOpenChange={setShowGalleryPicker}>
+        <DialogContent className="max-w-2xl max-h-[85vh] overflow-y-auto">
+          <DialogHeader>
+            <DialogTitle>Select a Design from Our Gallery</DialogTitle>
+          </DialogHeader>
+          {ownerGallery.length === 0 ? (
+            <p className="text-center text-muted-foreground py-8">No designs available yet.</p>
+          ) : (
+            <>
+              <div className="grid grid-cols-2 sm:grid-cols-3 gap-3">
+                {ownerGallery.map(item => (
+                  <div
+                    key={item.id}
+                    onClick={() => handleGallerySelect(item)}
+                    className={`rounded-xl overflow-hidden border-2 cursor-pointer transition-all ${selectedGalleryItem?.id === item.id ? 'border-primary shadow-lg scale-[1.02]' : 'border-transparent hover:border-primary/40'}`}
+                  >
+                    <div className="aspect-square bg-muted overflow-hidden">
+                      <img src={item.image_url} alt={item.title || item.garment_type} className="w-full h-full object-cover" />
+                    </div>
+                    <div className="p-2 bg-card">
+                      <p className="text-xs font-semibold truncate">{item.title || item.garment_type}</p>
+                      {item.price && <p className="text-xs text-primary font-bold">₹{item.price.toLocaleString('en-IN')}</p>}
+                    </div>
+                    {selectedGalleryItem?.id === item.id && (
+                      <div className="bg-primary text-white text-xs text-center py-1 flex items-center justify-center gap-1">
+                        <CheckCircle2 className="w-3 h-3" /> Selected
+                      </div>
+                    )}
+                  </div>
+                ))}
+              </div>
+              <div className="flex justify-end gap-2 pt-2 border-t">
+                <Button variant="outline" onClick={() => { setShowGalleryPicker(false); setSelectedGalleryItem(null); }}>Cancel</Button>
+                <Button
+                  onClick={confirmGallerySelection}
+                  disabled={!selectedGalleryItem || selectGalleryMutation.isPending}
+                >
+                  {selectGalleryMutation.isPending ? 'Sending...' : 'Confirm Selection'}
+                </Button>
+              </div>
+            </>
+          )}
+        </DialogContent>
+      </Dialog>
+
+      {/* Gallery Lightbox */}
+      <Dialog open={!!lightboxItem} onOpenChange={() => setLightboxItem(null)}>
+        <DialogContent className="max-w-lg">
+          {lightboxItem && (
+            <div className="space-y-3">
+              <img src={lightboxItem.image_url} alt={lightboxItem.title} className="w-full max-h-[55vh] object-contain rounded-lg" />
+              <div>
+                <h3 className="font-semibold">{lightboxItem.title || lightboxItem.garment_type}</h3>
+                {lightboxItem.description && <p className="text-sm text-muted-foreground mt-1">{lightboxItem.description}</p>}
+                <div className="flex gap-2 mt-2 flex-wrap">
+                  <Badge variant="outline">{lightboxItem.garment_type}</Badge>
+                  <Badge variant="secondary">By {lightboxItem.uploaded_by}</Badge>
+                  {lightboxItem.price && <Badge className="bg-primary/10 text-primary">₹{lightboxItem.price.toLocaleString('en-IN')}</Badge>}
+                </div>
+              </div>
+            </div>
+          )}
+        </DialogContent>
+      </Dialog>
     </div>
   );
 }

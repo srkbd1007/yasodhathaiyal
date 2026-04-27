@@ -7,6 +7,7 @@ import {
 import { Button } from '@/components/ui/button';
 import { cn } from '@/lib/utils';
 import { MessageCircle } from 'lucide-react';
+import { CalendarDays } from 'lucide-react';
 
 
 const navItems = [
@@ -22,6 +23,7 @@ const navItems = [
   { path: '/settings', label: 'Settings', icon: Settings },
   { path: '/portal', label: 'Customer Portal', icon: Smartphone },
   { path: '/customer-requests', label: 'Customer Inbox', icon: MessageCircle },
+  { path: '/delivery-calendar', label: 'Delivery Calendar', icon: CalendarDays },
 ];
 
 export default function Layout() {

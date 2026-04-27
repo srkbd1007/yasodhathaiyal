@@ -19,6 +19,7 @@ import Expenses from '@/pages/Expenses';
 import Gallery from '@/pages/Gallery';
 import LoginPage from '@/pages/LoginPage';
 import CustomerRequests from '@/pages/CustomerRequests';
+import DeliveryCalendar from '@/pages/DeliveryCalendar';
 
 const AuthenticatedApp = () => {
   const { isLoadingAuth, isAuthenticated, authError, isTailor } = useAuth();
@@ -39,6 +40,7 @@ const AuthenticatedApp = () => {
     <Routes>
       <Route path="/portal" element={<CustomerPortal />} />
       <Route path="/customer-requests" element={<CustomerRequests />} />
+      <Route path="/delivery-calendar" element={<DeliveryCalendar />} />
       <Route element={<Layout />}>
         <Route path="/" element={<Dashboard />} />
         <Route path="/customers" element={<Customers />} />

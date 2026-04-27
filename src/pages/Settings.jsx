@@ -7,10 +7,16 @@ import { Label } from '@/components/ui/label';
 import { Button } from '@/components/ui/button';
 import { Textarea } from '@/components/ui/textarea';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
-import { Settings as  Save, Store, DollarSign, Clock } from 'lucide-react';
+import { Save, Store, DollarSign, Clock, CalendarDays } from 'lucide-react';
 import { toast } from 'sonner';
 
 const GARMENT_TYPES = ["Blouse", "Salwar Kameez", "Churidar", "Lehenga", "Saree Blouse", "Anarkali", "Kurti", "Pavadai Davani", "Pattu Pavadai", "Skirt", "Pant"];
+
+// Default hours per garment type
+const DEFAULT_GARMENT_HOURS = {
+  Blouse: 3, "Salwar Kameez": 5, Churidar: 4, Lehenga: 8, "Saree Blouse": 3,
+  Anarkali: 6, Kurti: 3, "Pavadai Davani": 4, "Pattu Pavadai": 5, Skirt: 2, Pant: 3, Other: 4
+};
 
 export default function Settings() {
   const queryClient = useQueryClient();
@@ -38,6 +44,10 @@ export default function Settings() {
     urgent_surcharge_percent: 25,
     express_surcharge_percent: 50,
     default_prices: {},
+    // Capacity Planning fields
+    num_employees: 2,
+    working_hours_per_day: 8,
+    garment_hours: DEFAULT_GARMENT_HOURS,
     shop_status: 'open',
     shop_message: '',
     next_open_time: '',
@@ -53,6 +63,9 @@ export default function Settings() {
         urgent_surcharge_percent: settings.urgent_surcharge_percent || 25,
         express_surcharge_percent: settings.express_surcharge_percent || 50,
         default_prices: settings.default_prices || {},
+        num_employees: settings.num_employees || 2,
+        working_hours_per_day: settings.working_hours_per_day || 8,
+        garment_hours: settings.garment_hours || DEFAULT_GARMENT_HOURS,
         shop_status: settings.shop_status || 'open',
         shop_message: settings.shop_message || '',
         next_open_time: settings.next_open_time || '',
@@ -60,7 +73,6 @@ export default function Settings() {
     }
   }, [settings]);
 
-  // Save settings
   const saveMutation = useMutation({
     mutationFn: async (data) => {
       if (settings && settings.id) {
@@ -74,6 +86,9 @@ export default function Settings() {
             urgent_surcharge_percent: data.urgent_surcharge_percent,
             express_surcharge_percent: data.express_surcharge_percent,
             default_prices: data.default_prices,
+            num_employees: data.num_employees,
+            working_hours_per_day: data.working_hours_per_day,
+            garment_hours: data.garment_hours,
             shop_status: data.shop_status,
             shop_message: data.shop_message,
             next_open_time: data.next_open_time,
@@ -95,6 +110,9 @@ export default function Settings() {
             urgent_surcharge_percent: data.urgent_surcharge_percent,
             express_surcharge_percent: data.express_surcharge_percent,
             default_prices: data.default_prices,
+            num_employees: data.num_employees,
+            working_hours_per_day: data.working_hours_per_day,
+            garment_hours: data.garment_hours,
             shop_status: data.shop_status,
             shop_message: data.shop_message,
             next_open_time: data.next_open_time,
@@ -123,6 +141,13 @@ export default function Settings() {
     });
   };
 
+  const handleGarmentHourChange = (garment, value) => {
+    setForm({
+      ...form,
+      garment_hours: { ...form.garment_hours, [garment]: value ? Number(value) : 4 },
+    });
+  };
+
   const handleSubmit = (e) => {
     e.preventDefault();
     saveMutation.mutate(form);
@@ -131,7 +156,7 @@ export default function Settings() {
   if (isLoading) return <div className="text-center py-12 text-muted-foreground">Loading...</div>;
 
   return (
-    <div className="space-y-6 max-w-3xl mx-auto">
+    <div className="space-y-6 max-w-4xl mx-auto">
       <div>
         <h1 className="text-3xl font-heading font-bold">Settings</h1>
         <p className="text-muted-foreground mt-1">Configure your shop details and pricing</p>
@@ -163,6 +188,57 @@ export default function Settings() {
             <div className="space-y-2">
               <Label>Address</Label>
               <Textarea value={form.address} onChange={e => setForm({...form, address: e.target.value})} placeholder="Full shop address" />
+            </div>
+          </CardContent>
+        </Card>
+
+        {/* Capacity & Delivery Planning */}
+        <Card>
+          <CardHeader>
+            <CardTitle className="flex items-center gap-2 text-base">
+              <CalendarDays className="w-5 h-5" /> Capacity & Delivery Planning
+            </CardTitle>
+          </CardHeader>
+          <CardContent className="space-y-4">
+            <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+              <div className="space-y-2">
+                <Label>Number of Employees 👥</Label>
+                <Input 
+                  type="number" 
+                  value={form.num_employees} 
+                  onChange={e => setForm({...form, num_employees: Number(e.target.value)})} 
+                  placeholder="e.g., 2"
+                />
+                <p className="text-xs text-muted-foreground">Total staff who work on orders</p>
+              </div>
+              <div className="space-y-2">
+                <Label>Working Hours per Day ⏰</Label>
+                <Input 
+                  type="number" 
+                  value={form.working_hours_per_day} 
+                  onChange={e => setForm({...form, working_hours_per_day: Number(e.target.value)})} 
+                  placeholder="e.g., 8"
+                />
+                <p className="text-xs text-muted-foreground">Hours each employee works per day</p>
+              </div>
+            </div>
+            <div className="mt-4">
+              <Label className="text-base font-semibold">Hours Required per Garment Type 🧵</Label>
+              <p className="text-xs text-muted-foreground mb-3">How many hours each garment takes to complete</p>
+              <div className="grid grid-cols-2 md:grid-cols-3 gap-3">
+                {GARMENT_TYPES.map(garment => (
+                  <div key={garment} className="space-y-1">
+                    <Label className="text-xs">{garment}</Label>
+                    <Input
+                      type="number"
+                      step="0.5"
+                      value={form.garment_hours[garment] || 4}
+                      onChange={e => handleGarmentHourChange(garment, e.target.value)}
+                      className="h-8"
+                    />
+                  </div>
+                ))}
+              </div>
             </div>
           </CardContent>
         </Card>
