@@ -20,7 +20,7 @@ export const AuthProvider = ({ children }) => {
         setUser(session.user);
         setIsAuthenticated(true);
         // Check if this is the tailor (you can set a specific email)
-        setIsTailor(session.user.email === 'yasodha@tailoring.com'); // Change to your email
+        setIsTailor(session.user.email === 'srkbd1007@gmail.com'); // Change to your email
       } else {
         setUser(null);
         setIsAuthenticated(false);
@@ -39,7 +39,7 @@ export const AuthProvider = ({ children }) => {
       if (session) {
         setUser(session.user);
         setIsAuthenticated(true);
-        setIsTailor(session.user.email === 'yasodha@tailoring.com'); // Change to your email
+        setIsTailor(session.user.email === 'srkbd1007@gmail.com'); // Change to your email
       }
     } catch (error) {
       console.error('Auth check error:', error);

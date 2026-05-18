@@ -1,5 +1,6 @@
 import React, { useState, useEffect } from 'react';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
+import { supabase } from '@/api/YasodhaApi';
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from '@/components/ui/dialog';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
@@ -9,10 +10,6 @@ import { Textarea } from '@/components/ui/textarea';
 import { Truck } from 'lucide-react';
 
 const COURIER_STATUSES = ['Not Shipped', 'Dispatched', 'In Transit', 'Out for Delivery', 'Delivered', 'Returned'];
-
-// Supabase credentials
-const SUPABASE_URL = 'https://sdnuujcdcxeljancolte.supabase.co';
-const SUPABASE_ANON_KEY = 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6InNkbnV1amNkY3hlbGphbmNvbHRlIiwicm9sZSI6ImFub24iLCJpYXQiOjE3NzY5OTgwMzMsImV4cCI6MjA5MjU3NDAzM30.wXKucP7r9N0GQAR781B2Tux_KtXsHfKnMc66V1kbPGo';
 
 export default function CourierDialog({ order, open, onClose }) {
   const queryClient = useQueryClient();
@@ -46,9 +43,6 @@ export default function CourierDialog({ order, open, onClose }) {
   // Update order with courier details using direct fetch
   const mutation = useMutation({
     mutationFn: async (data) => {
-      console.log('=== Courier Update ===');
-      console.log('Order ID:', order.id);
-      
       const updateData = {
         courier_company: data.courier_company,
         courier_tracking_number: data.courier_tracking_number,
@@ -58,34 +52,16 @@ export default function CourierDialog({ order, open, onClose }) {
         courier_weight_kg: data.courier_weight_kg ? parseFloat(data.courier_weight_kg) : null,
         courier_charge: data.courier_charge ? parseFloat(data.courier_charge) : null,
         customer_address: data.customer_address,
-        updated_at: new Date().toISOString()
+        updated_at: new Date()
       };
-      
-      console.log('Update data:', updateData);
-      
-      const response = await fetch(
-        `${SUPABASE_URL}/rest/v1/orders?id=eq.${order.id}`,
-        {
-          method: 'PATCH',
-          headers: {
-            'Content-Type': 'application/json',
-            'apikey': SUPABASE_ANON_KEY,
-            'Authorization': `Bearer ${SUPABASE_ANON_KEY}`
-          },
-          body: JSON.stringify(updateData)
-        }
-      );
-      
-      if (!response.ok) {
-        const text = await response.text();
-        console.error('Response error:', text);
-        throw new Error(`Update failed: ${response.status}`);
-      }
-      
-      // Check if response has content before parsing JSON
-      const text = await response.text();
-      const result = text ? JSON.parse(text) : { success: true };
-      console.log('Update success:', result);
+
+      const { data: result, error } = await supabase
+        .from('orders')
+        .update(updateData)
+        .eq('id', order.id)
+        .select()
+        .single();
+      if (error) throw error;
       return result;
     },
     onSuccess: () => {
@@ -93,7 +69,6 @@ export default function CourierDialog({ order, open, onClose }) {
       onClose();
     },
     onError: (error) => {
-      console.error('Mutation error:', error);
       alert(`Error: ${error.message}`);
     },
   });

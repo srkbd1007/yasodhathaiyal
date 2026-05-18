@@ -115,8 +115,6 @@ export default function OrderForm({ order, preselectedCustomerId, onSubmit, onCa
       due_date: form.due_date || null,
       delivery_date: form.delivery_date || null
     };
-    console.log('=== OrderForm Submitting ===');
-    console.log('Order Data:', orderData);
     onSubmit(orderData);
   };
 

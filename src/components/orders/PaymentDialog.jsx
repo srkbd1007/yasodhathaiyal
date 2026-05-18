@@ -1,5 +1,6 @@
 import React, { useState } from 'react';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
+import { supabase } from '@/api/YasodhaApi';
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from '@/components/ui/dialog';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
@@ -9,10 +10,6 @@ import { Textarea } from '@/components/ui/textarea';
 import { format } from 'date-fns';
 
 const METHODS = ["Cash", "UPI", "Card", "Bank Transfer", "Other"];
-
-// Supabase credentials
-const SUPABASE_URL = 'https://sdnuujcdcxeljancolte.supabase.co';
-const SUPABASE_ANON_KEY = 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6InNkbnV1amNkY3hlbGphbmNvbHRlIiwicm9sZSI6ImFub24iLCJpYXQiOjE3NzY5OTgwMzMsImV4cCI6MjA5MjU3NDAzM30.wXKucP7r9N0GQAR781B2Tux_KtXsHfKnMc66V1kbPGo';
 
 export default function PaymentDialog({ order, open, onClose }) {
   const [form, setForm] = useState({
@@ -28,12 +25,9 @@ export default function PaymentDialog({ order, open, onClose }) {
   // Create payment and update order
   const createPayment = useMutation({
     mutationFn: async (data) => {
-      console.log('=== Payment Mutation ===');
-      
       const amount = Number(data.amount);
       const newPaidAmount = (order.paid_amount || 0) + amount;
-      
-      // 1. Create payment record
+
       const paymentData = {
         order_id: order.id,
         customer_id: order.customer_id,
@@ -42,78 +36,19 @@ export default function PaymentDialog({ order, open, onClose }) {
         payment_method: data.payment_method,
         payment_date: data.payment_date,
         notes: data.notes,
-        created_at: new Date().toISOString()
       };
-      
-      console.log('Payment data:', paymentData);
-      
-      // First, check if payments table has correct columns
-      const checkResponse = await fetch(
-        `${SUPABASE_URL}/rest/v1/payments?limit=1`,
-        {
-          method: 'GET',
-          headers: {
-            'apikey': SUPABASE_ANON_KEY,
-            'Authorization': `Bearer ${SUPABASE_ANON_KEY}`
-          }
-        }
-      );
-      
-      if (checkResponse.ok) {
-        console.log('Payments table accessible');
-      } else {
-        const errorText = await checkResponse.text();
-        console.error('Payments table error:', errorText);
-      }
-      
-      // Insert payment
-      const paymentResponse = await fetch(
-        `${SUPABASE_URL}/rest/v1/payments`,
-        {
-          method: 'POST',
-          headers: {
-            'Content-Type': 'application/json',
-            'apikey': SUPABASE_ANON_KEY,
-            'Authorization': `Bearer ${SUPABASE_ANON_KEY}`
-          },
-          body: JSON.stringify(paymentData)
-        }
-      );
-      
-      const paymentText = await paymentResponse.text();
-      console.log('Payment response status:', paymentResponse.status);
-      console.log('Payment response body:', paymentText);
-      
-      if (!paymentResponse.ok) {
-        throw new Error(`Payment failed: ${paymentResponse.status} - ${paymentText}`);
-      }
-      
-      // 2. Update order's paid_amount
-      const updateResponse = await fetch(
-        `${SUPABASE_URL}/rest/v1/orders?id=eq.${order.id}`,
-        {
-          method: 'PATCH',
-          headers: {
-            'Content-Type': 'application/json',
-            'apikey': SUPABASE_ANON_KEY,
-            'Authorization': `Bearer ${SUPABASE_ANON_KEY}`
-          },
-          body: JSON.stringify({
-            paid_amount: newPaidAmount,
-            updated_at: new Date().toISOString()
-          })
-        }
-      );
-      
-      const updateText = await updateResponse.text();
-      console.log('Order update response status:', updateResponse.status);
-      console.log('Order update response body:', updateText);
-      
-      if (!updateResponse.ok) {
-        throw new Error(`Order update failed: ${updateResponse.status} - ${updateText}`);
-      }
-      
-      console.log('Payment recorded successfully');
+
+      const { error: paymentError } = await supabase
+        .from('payments')
+        .insert([paymentData]);
+      if (paymentError) throw paymentError;
+
+      const { error: updateError } = await supabase
+        .from('orders')
+        .update({ paid_amount: newPaidAmount, updated_at: new Date() })
+        .eq('id', order.id);
+      if (updateError) throw updateError;
+
       return { success: true };
     },
     onSuccess: () => {
@@ -123,7 +58,6 @@ export default function PaymentDialog({ order, open, onClose }) {
       onClose();
     },
     onError: (error) => {
-      console.error('Mutation error:', error);
       alert(`Error: ${error.message}`);
     },
   });

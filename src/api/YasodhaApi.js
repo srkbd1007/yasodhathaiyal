@@ -3,16 +3,8 @@ import { createClient } from '@supabase/supabase-js'
 const supabaseUrl = import.meta.env.VITE_SUPABASE_URL
 const supabaseAnonKey = import.meta.env.VITE_SUPABASE_ANON_KEY
 
-// Debug logs to check if .env is loaded
-console.log('=== Supabase Configuration Debug ===')
-console.log('Supabase URL:', supabaseUrl)
-console.log('Supabase Key exists:', !!supabaseAnonKey)
-console.log('Supabase Key length:', supabaseAnonKey?.length || 0)
-console.log('===================================')
-
 if (!supabaseUrl || !supabaseAnonKey) {
-  console.error('ERROR: Missing Supabase environment variables!')
-  console.error('Make sure .env file has VITE_SUPABASE_URL and VITE_SUPABASE_ANON_KEY')
+  throw new Error('Missing Supabase environment variables: VITE_SUPABASE_URL and VITE_SUPABASE_ANON_KEY are required.')
 }
 
 export const supabase = createClient(supabaseUrl, supabaseAnonKey)
@@ -87,17 +79,12 @@ export const getOrdersByCustomer = async (customerId) => {
 }
 
 export const createOrder = async (orderData) => {
-  console.log('Creating order with data:', orderData)
   const { data, error } = await supabase
     .from('orders')
     .insert([{ ...orderData, created_at: new Date() }])
     .select()
     .single()
-  if (error) {
-    console.error('Error creating order:', error)
-    throw error
-  }
-  console.log('Order created successfully:', data)
+  if (error) throw error
   return data
 }
 

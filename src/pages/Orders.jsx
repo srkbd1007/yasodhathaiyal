@@ -58,37 +58,22 @@ export default function Orders() {
     },
   });
 
-  // Create order with debug logging
+  // Create order
   const createMutation = useMutation({
     mutationFn: async (data) => {
-      console.log('=== createMutation received ===');
-      console.log('Data:', JSON.stringify(data, null, 2));
-      
-      try {
-        const { data: result, error } = await supabase
-          .from('orders')
-          .insert([{ ...data, created_at: new Date(), order_number: `ORD-${Date.now()}` }])
-          .select()
-          .single();
-          
-        if (error) {
-          console.error('Supabase error details:', error);
-          throw error;
-        }
-        
-        console.log('Success:', result);
-        return result;
-      } catch (err) {
-        console.error('Caught error:', err);
-        throw err;
-      }
+      const { data: result, error } = await supabase
+        .from('orders')
+        .insert([{ ...data, created_at: new Date(), order_number: `ORD-${Date.now()}` }])
+        .select()
+        .single();
+      if (error) throw error;
+      return result;
     },
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ['orders'] });
       setShowForm(false);
     },
     onError: (error) => {
-      console.error('Mutation error:', error);
       alert(`Error: ${error.message}`);
     },
   });
@@ -125,8 +110,6 @@ export default function Orders() {
   });
 
   const handleSubmit = (data) => {
-    console.log('=== handleSubmit in Orders ===');
-    console.log('Data from OrderForm:', data);
     if (editingOrder) {
       updateMutation.mutate({ id: editingOrder.id, data });
     } else {

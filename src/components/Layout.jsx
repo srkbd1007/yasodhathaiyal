@@ -2,16 +2,14 @@ import React, { useState } from 'react';
 import { Outlet, Link, useLocation } from 'react-router-dom';
 import { 
   LayoutDashboard, Users, Scissors, CreditCard, 
-  BookOpen, Settings, Menu, ShoppingBag, ChevronRight, Smartphone, TrendingDown, Images
+  BookOpen, Settings, Menu, ShoppingBag, ChevronRight, Smartphone, TrendingDown, Images,
+  MessageCircle, CalendarDays
 } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { cn } from '@/lib/utils';
-import { MessageCircle } from 'lucide-react';
-import { CalendarDays } from 'lucide-react';
 
 
 const navItems = [
-  { path: '/customer-requests', label: 'Customer Requests', icon: MessageCircle },
   { path: '/', label: 'Dashboard', icon: LayoutDashboard },
   { path: '/customers', label: 'Customers', icon: Users },
   { path: '/orders', label: 'Orders', icon: ShoppingBag },
